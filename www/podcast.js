@@ -1,30 +1,49 @@
-// Turns an idea into a short two-voice episode. The words are the essay's own; only the host's links are added, so nothing new is claimed.
-const pick = (l, h) => l[h % l.length], stop = s => /[.?!…]["”’)]*$/.test(s) ? s : s + '.';
-// Answers a list of { t: what is said, w: 0 for the host, 1 for the guest }
-export function script(p, o) { // o: { hash, field, status, notes, options in the order to read them, next: [title, reason] }
-  const h = o.hash, A = t => ({ t, w: 0 }), B = t => ({ t, w: 1 }), opts = p.q[1];
-  return [
-    A(`${pick(['This is Noesis.', 'Welcome to Noesis.', 'You are listening to Noesis.'], h)} ${o.field}. ${stop(p.t)}`), A(stop(p.hook)),
-    A(pick(['Where do we begin?', 'Take us through it.', 'So what is the idea?'], h >>> 2)), B(stop(p.body)),
-    ...(p.ctx ? [A(pick(['What is the story behind it?', 'And the background?', 'Tell me how this came about.'], h >>> 4)), B(stop(p.ctx))] : []),
-    A(pick(['Why does it matter?', 'Why should anyone care?', 'What hangs on it?'], h >>> 6)), B(`${stop(p.why)} ${stop(p.deep || '')}`.replace(/ \.$/, '')),
-    A('How settled is this?'), B(`${stop(p.st)} ${o.status}`), ...(o.notes && p.adv ? [A('And for those who want the detail?'), B(stop(p.adv))] : []),
-    A(`Now a question for you at home. ${p.q[0]}`), B((o.options || opts).map((t, i) => `${i === opts.length - 1 ? 'Or' : ['One', 'Two', 'Three', 'Four'][i]}: ${stop(t)}`).join(' ')), A('Have a think.'), B(`The answer is: ${stop(opts[p.q[2]])} ${stop(p.q[3] || '')}`.replace(/ \.$/, '')),
-    ...(o.next ? [A(`If you liked this, look up ${stop(o.next[0])} ${stop(o.next[1])}`)] : []), A('This episode was read by your device from an essay written with AI. The sources are in Noesis.')
-  ];
+// Writes the podcast for any idea, and for each stop of a rabbit hole. Both speakers tell the story, turn about; a claim that is argued over
+// is argued over; and what an idea has in common with its neighbours is drawn out at the end.
+// The substance is the essays' own words. Only the joining lines are added, so nothing new is claimed. The recorded episodes in rec/ were written by hand.
+const pick = (l, h) => l[(h >>> 0) % l.length], stop = s => /[.?!…]["”’)]*$/.test(s) ? s : s + '.', cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const parts = t => 'Segmenter' in Intl ? [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(t)].map(s => s.segment.trim()).filter(Boolean) : (t.match(/[^.!?]+[.!?]+["”’)]*\s*/g) || [t]).map(s => s.trim());
+const cut = t => { const S = parts(t), k = S.filter(s => !/^(Tap|Press|Drag|Slide|Move the|Move each) /.test(s)); return k.length ? k : S; }; // directions for the screen are no use to the ear
+// Shares a passage between the two voices: a couple of sentences each, never a lone scrap at the end
+function share(text, w) {
+  const S = cut(stop(text.trim())), out = []; let b = []; for (const s of S) { b.push(s); if (b.join(' ').split(' ').length >= 24) { out.push(b.join(' ')); b = []; } }
+  if (b.length) b.join(' ').split(' ').length < 9 && out.length ? out[out.length - 1] += ' ' + b.join(' ') : out.push(b.join(' ')); return out.map((t, i) => ({ t, w: (w + i) % 2 }));
 }
-// One stop of a rabbit hole: shorter than an episode, and joined to the stop before it.
-// o: { hash, n: 0 for the first stop, field, status, notes, from: title before this one, link: reason, said: 1 if the reason was written about the stop before, back: 1 if the show has turned back to an earlier stop }
+const after = l => 1 - l.at(-1).w, say = (l, t, w = after(l)) => (l.push({ t: stop(t), w }), l), tell = (l, text, w = after(l)) => (l.push(...share(text, w)), l);
+const argued = p => p.st !== 'Established' || p.f === 'debate' || p.f === 'contra';
+// The objection, put by whoever did not finish the telling
+function dispute(l, p, h, status, whole) {
+  const [doubt, reply] = pick([['I am not sure I buy that.', 'You would not be the first. The case against goes like this.'], ['Hold on. That cannot be the whole of it.', 'It is not. Here is what the critics say.'], ['Let me take the other side for a moment.', 'Go on, then. Make the argument.'], ['Not everybody would let you get away with that.', 'No, they would not. So what do they say?']], h >>> 5);
+  say(l, doubt);
+  if (p.adv) { const told = /^(You|It)/.test(reply); say(l, reply); const S = cut(p.adv); tell(l, (whole ? S : S.slice(0, 3)).join(' '), told ? l.at(-1).w : after(l)); if (told) { const j = l.findIndex(x => x.t === stop(reply)); l[j].t += ' ' + l[j + 1].t; l.splice(j + 1, 1); } }
+  if (status) say(l, `So where does that leave us? ${status}`); return l;
+}
+// Answers a list of { t: what is said, w: 0 or 1 for the speaker }
+// o: { hash, status, near: [[idea, why the two are joined], …] with their full text }
+export function script(p, o) {
+  const h = o.hash, l = [{ t: stop(p.hook), w: 0 }]; say(l, `${pick(['This is Noesis.', 'You are listening to Noesis.'], h)} ${stop(p.t)}`); tell(l, p.body); if (p.ctx) tell(l, p.ctx);
+  if (argued(p)) dispute(l, p, h, o.status, true);
+  const N = (o.near || []).filter(x => x[0]?.body).slice(0, 2);
+  if (N.length) {
+    N.forEach(([q, why], i) => { say(l, `${i ? pick(['And then there is', 'I would add', 'Now bring in'], h >>> 3) : pick(['It makes me think of', 'Put that next to', 'Try it beside'], h >>> 3)} ${stop(q.t)}${why ? ` ${cap(stop(why))}` : ''}`); tell(l, cut(q.body).slice(0, 4).join(' ')); });
+    say(l, pick([`So put the ${N.length + 1} together. What do we come away with?`, `Lay the ${N.length + 1} side by side, then. What do they say to each other?`], h >>> 6).replace('2', 'two').replace('3', 'three'));
+    say(l, `${pick(['Take', 'Start with'], h)} ${/[?!]$/.test(p.t) ? `“${p.t}”` : stop(p.t)} ${stop(p.why)} ${p.deep ? stop(p.deep) : ''}`.trim()); for (const [q] of N) say(l, `${pick(['And from', 'Then, from'], h + l.length)} ${/[?!]$/.test(q.t) ? `“${q.t}”` : q.t}: ${stop(q.deep || q.why)}`);
+  } else say(l, `${stop(p.why)} ${p.deep ? stop(p.deep) : ''}`.trim());
+  if (p.q?.[1]) { say(l, `${pick(['Here is one to leave you with.', 'One question before we go.'], h >>> 9)} ${p.q[0]}`); say(l, `${stop(p.q[1][p.q[2]])} ${p.q[3] ? stop(p.q[3]) : ''}`.trim()); }
+  return say(l, 'That was read by your device, from essays written with AI. The sources are in Noesis.');
+}
+// One stop of a rabbit hole, joined to the one before it. Every third stop, the last three are drawn together.
+// o: { hash, n: 0 for the first stop, status, from: title before this one, link: reason, said: 1 if the reason was written about the stop before, back: 1 if the show has turned back to an earlier stop, trio: the last three ideas, or nothing }
 export function stopScript(p, o) {
-  const h = o.hash, A = t => ({ t, w: 0 }), B = t => ({ t, w: 1 }), cap = s => s[0].toUpperCase() + s.slice(1);
-  // "This" in a reason means the idea it was written for, so that idea has to be the one named last
-  const into = !o.n ? [A(`This is Noesis, and we are going down a rabbit hole. It is read by your device from essays written with AI, and the sources are in the app. We start with ${stop(p.t)}`)]
-    : [...(o.back ? [A(`Let us go back to ${stop(o.from)}`)] : []), ...(!o.link ? [A(`${pick(['Next', 'Further down', 'Deeper'], h)}: ${stop(p.t)}`)] : o.said ? [B(cap(stop(o.link))), A(`${pick(['Which takes us to', 'And that leads down to', 'So, on to'], h)} ${stop(p.t)}`)] : [A(`${pick(['Which takes us to', 'And that leads down to', 'So, on to'], h)} ${stop(p.t)}`), B(cap(stop(o.link)))])];
-  return [...into, A(stop(p.hook)), A(pick(['Go on.', 'Take us through it.', 'So what is the idea?', 'Explain that.'], h >>> 2)), B(stop(p.body)),
-    ...(p.ctx ? [A(pick(['What is the story behind it?', 'And the background?', 'How did this come about?'], h >>> 4)), B(stop(p.ctx))] : []),
-    A(pick(['Why does it matter?', 'Why should anyone care?', 'What hangs on it?'], h >>> 6)), B(stop(p.why)),
-    ...(o.notes && p.adv ? [A('And for those who want the detail?'), B(stop(p.adv))] : []),
-    ...(p.st === 'Established' ? [] : [A(pick(['Does everyone accept that?', 'How settled is this?', 'Is that the last word?'], h >>> 8)), B(o.status)])];
+  const h = o.hash, l = [], on = `${pick(['Which takes us to', 'And that leads down to', 'So, on to'], h)} ${stop(p.t)}`; // "This" in a reason means the idea it was written for, so that idea has to be the one named last
+  if (!o.n) l.push({ t: `This is Noesis, and we are going down a rabbit hole. We start with ${stop(p.t)}`, w: 0 });
+  else { if (o.back) l.push({ t: `Let us go back to ${stop(o.from)}`, w: 0 }); const w = l.length ? 1 : h % 2; if (o.link && o.said) { l.push({ t: cap(stop(o.link)), w }); say(l, on); } else { l.push({ t: on, w }); if (o.link) say(l, cap(o.link)); } }
+  say(l, p.hook); tell(l, p.body); if (p.ctx && !argued(p)) tell(l, p.ctx); if (argued(p)) dispute(l, p, h, '', false); say(l, `${stop(p.why)} ${!o.trio && p.deep ? stop(p.deep) : ''}`.trim());
+  if (o.trio?.length === 3) {
+    const [a, b, c] = o.trio; say(l, `${pick(['Let us stop here a moment.', 'Before we go any further down.'], h >>> 4)} We have had ${a.t.replace(/[.]$/, '')}, ${b.t.replace(/[.]$/, '')}, and now ${stop(c.t)} ${pick(['What do they add up to?', 'Is there a thread?', 'Do they agree with each other?'], h >>> 7)}`);
+    say(l, a.deep || a.why); say(l, b.deep || b.why); say(l, c.deep || c.why); say(l, pick(['Hold those three together, and see whether the next one breaks them.', 'I would not say it is settled. Let us see what the next one does to it.', 'Keep that in mind on the way down.'], h >>> 10));
+  }
+  return l;
 }
-export const ending = n => [{ t: `That is the bottom of this one. We made ${n} ${n === 1 ? 'stop' : 'stops'}. Pick another idea on the map to start again.`, w: 0 }];
+export const ending = n => [{ t: `That is the bottom of this one. We made ${n} ${n === 1 ? 'stop' : 'stops'}. Pick another idea on the map to start again.`, w: 0 }, { t: 'It was read by your device, from essays written with AI. The sources are in Noesis.', w: 1 }];
 export const minutes = (s, rate = 1) => Math.max(1, Math.round(s.reduce((n, x) => n + x.t.split(/\s+/).length, 0) / 155 / rate));

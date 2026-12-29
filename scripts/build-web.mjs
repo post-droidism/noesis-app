@@ -16,7 +16,7 @@ rep('site/index.html', '</title>', `</title>
 await checkBooks('site/books.json');
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const list = walk('site').filter(f => !f.endsWith('.nojekyll')).sort(), h = createHash('sha256'); for (const f of list) h.update(f).update(fs.readFileSync(f));
-const files = ['./', ...list.map(f => path.relative('site', f).split(path.sep).join('/')).filter(f => f !== 'index.html')];
+const files = ['./', ...list.map(f => path.relative('site', f).split(path.sep).join('/')).filter(f => f !== 'index.html' && !/^rec\/.*\.mp3$/.test(f))]; // recordings are fetched when played;
 let sw = fs.readFileSync('web/sw.js', 'utf8'); h.update(sw);
 fs.writeFileSync('site/sw.js', sw.replace('__VERSION__', 'noesis-' + h.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files)));
 console.log(`site/ is ready: ${files.length} files.`);

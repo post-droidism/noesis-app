@@ -153,7 +153,7 @@ form{display:grid;gap:14px;max-width:640px}form label{display:grid;gap:2px}.errs
 <section class="view" id="guide" hidden><div class="page"><h2>Guide</h2>
 <p class="lead">Noesis is a feed of short essays. Each takes a minute or two to read and is linked to others.</p>
 <button class="btn" data-tour>Show me around</button>
-<div class="chips" style="margin-top:14px"><button data-to="g-feed">The feed</button><button data-to="g-words">Under an essay</button><button data-to="g-find">Finding things</button><button data-to="g-rec">Your reading record</button><button data-to="g-q">Questions</button><button data-to="g-tune">Changing the feed</button><button data-to="g-data">Your data</button></div>
+<div class="chips" style="margin-top:14px"><button data-to="g-feed">The feed</button><button data-to="g-words">Under an essay</button><button data-to="g-find">Finding things</button><button data-to="g-rec">Your reading record</button><button data-to="g-q">Questions</button><button data-to="g-hear">Listening</button><button data-to="g-tune">Changing the feed</button><button data-to="g-data">Your data</button></div>
 
 <h3 id="g-feed">The feed</h3>
 <p>Swipe up for another essay. Tap the words to open one where it is, and keep scrolling to read it. Double-tap the picture to like it. On a keyboard, use the up and down arrows.</p>
@@ -188,6 +188,10 @@ form{display:grid;gap:14px;max-width:640px}form label{display:grid;gap:2px}.errs
 <h3 id="g-q">Questions</h3>
 <p>Answer an essay’s question and it comes back later: after 1 day, then 3, 7, 16, 35 and 80 days as you keep getting it right. A wrong answer brings it back the next day. The ones you miss are listed under Gaps in your library. Guesses made before reading are not counted.</p>
 
+<h3 id="g-hear">Listening</h3>
+<p>Explore has conversations to hear: some draw a whole trail of ideas into one argument, and some are debates between two sides. They are recorded, by AI voices, from scripts written with AI. Press Text while one plays to read along.</p>
+<p>Any other essay can be played as a podcast. Your device reads those, so they sound as good as its voices do. Voice, in the bar at the bottom, lets you choose better ones. In Rabbit holes, a podcast carries on from idea to idea, and stops at every third to ask what the last three have in common.</p>
+
 <h3 id="g-tune">Changing the feed</h3>
 <p>The feed goes by what you open, finish, like, save and skip. In Settings you can choose how hard the essays are, how often it strays from what you usually read, and which subjects to leave out. Settings also lists the themes it thinks you like. Tap one to strike it out.</p>
 
@@ -210,13 +214,14 @@ dialog{border:1px solid var(--ink);padding:20px;max-width:min(460px,calc(100% - 
 </style>
 <style>
 #player{display:flex;flex-wrap:wrap;justify-content:space-between;padding:0 18px;border-top:1px solid var(--ink);position:relative}#player::before{content:"";position:absolute;left:0;top:-1px;height:3px;width:calc(var(--done,0)*100%);background:var(--ink)}
+.pod{gap:8px 14px}.script{margin-top:10px}.said-line{padding:5px 0}.said-line.two{padding-left:1.4em}
 #p-now{flex:0 0 100%;font-style:italic;font-size:17px;line-height:1.2;padding-top:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pod{margin-top:18px}.ep .row{padding-bottom:2px}
 #player button{min-height:46px;font-size:18px;white-space:nowrap}#p-play{min-width:3em}#p-rate{min-width:2.6em;font-variant-numeric:lining-nums}#player:not([hidden])~#toast{bottom:calc(160px + var(--sb))!important}
 .saying{background:color-mix(in srgb,var(--c) 38%,transparent);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 38%,transparent)}
 .shot{background:#8883;display:grid;place-items:center;height:min(50vh,430px);margin-bottom:6px}.shot img{display:block;max-width:100%;max-height:min(50vh,430px)}.said{margin-top:12px;font-style:italic}a.thread{text-decoration:none}
 @media(min-width:900px){#player{justify-content:flex-start;gap:26px;padding-left:calc(50% + 48px)}}
 </style>
-<div id="player" role="toolbar" aria-label="Listening" hidden><p id="p-now" hidden></p><button id="p-play" data-p="play">Pause</button><button data-p="back">Back</button><button data-p="skip">Skip</button><button id="p-rate" data-p="rate" aria-label="Speed">1×</button><button data-p="voice">Voice</button><button data-p="stop">Stop</button></div>
+<div id="player" role="toolbar" aria-label="Listening" hidden><p id="p-now" hidden></p><button id="p-play" data-p="play">Pause</button><button data-p="back">Back</button><button data-p="skip">Skip</button><button id="p-rate" data-p="rate" aria-label="Speed">1×</button><button data-p="voice" id="p-voice">Voice</button><button data-p="text" id="p-text" hidden>Text</button><button data-p="stop">Stop</button></div>
 <div id="acts" role="toolbar" aria-label="Actions for this idea"></div>
 <nav class="main" id="nav" aria-label="Main"></nav>
 <div id="toast" role="status" hidden></div>
