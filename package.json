@@ -1,0 +1,8 @@
+{
+  "name": "noesis-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "web": "node scripts/build-web.mjs" },
+  "devDependencies": { "@fontsource/eb-garamond": "^5.0.0" }
+}
