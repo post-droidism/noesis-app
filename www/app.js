@@ -271,9 +271,10 @@ async function say(p) {
 // Listening: the essay opens and each paragraph is marked as it is read. Scrolling away is allowed; the voice carries on.
 let reading = null, lines = [];
 const sayPrefs = () => ({ r: 1, v: '', go: 1, ...S.prefs.say });
+const QUIET = 'No sound? Turn the volume up, and take your phone off silent.';
 const PL = L.player({
   part(k) { if (episode) return; lines.forEach((e, i) => e.classList.toggle('saying', i === k)); if (tab === 'feed' && cur === reading && lines[k]) { const b = lines[k].getBoundingClientRect(), f = feed.getBoundingClientRect(); if (k && (b.top < f.top || b.bottom > f.bottom)) feed.scrollBy({ top: b.top - f.top - f.height * .2, behavior: calm() ? 'auto' : 'smooth' }); } },
-  state: bar, fail() { episode = null; digEnd(); bar(); toast('This device has no voice that can read aloud here.'); },
+  state: bar, fail() { episode = null; digEnd(); bar(); toast('This device has no voice that can read aloud here.'); }, mute() { toast(QUIET); },
   end() { if (dig) return dig.over ? (episode = null, digEnd(), bar()) : digNext(); if (episode) return podDone(); const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
 }, sayPrefs);
 function aloud(e) {
@@ -289,10 +290,10 @@ function bar() {
 let episode = null;
 const pods = () => S.prefs.pod || [], setPods = l => { S.prefs.pod = l; touch('_prefs'); podShow(); if (PL.on) bar(); };
 const episodeOf = p => { const n = [...(G.get(p.id) || [])].find(([i]) => by[i]); return script(p, { hash: R.hash(p.id), field: NAMES[p.d], status: ST[p.st], notes: S.prefs.lv >= 3, options: mix(p).map(x => x[0]), next: n && [by[n[0]].t, n[1]] }); };
-function podBtns(id) { return pods().includes(id) ? `<button class="btn on" data-pod="play" data-pid="${id}">${episode === id ? 'Playing' : 'Play episode'}</button><button class="ln" data-pod="rm" data-pid="${id}">Take out of queue</button>` : `<button class="btn" data-pod="add" data-pid="${id}">Turn this into a podcast</button>`; }
+function podBtns(id) { return pods().includes(id) ? `<button class="btn on" data-pod="play" data-pid="${id}">${episode === id ? 'Playing' : 'Play episode'}</button><button class="ln" data-pod="rm" data-pid="${id}">Take out of queue</button>` : `<button class="btn" data-pod="add" data-pid="${id}">${episode ? 'Add to the podcast queue' : 'Play as a podcast'}</button>`; }
 function podShow() { for (const b of document.querySelectorAll('[data-podbox]')) b.innerHTML = podBtns(b.dataset.podbox); if (tab === 'library' && lib === 'Podcast') library(); }
 const fetchIdea = async id => { if (!by[id] && LIB.b) await pullAll([fileOf(id)]); if (!by[id]) throw Error('missing'); return ensure(id); };
-async function podPlay(id) { digEnd(); try { const p = await fetchIdea(id); for (const x of lines) x.classList.remove('saying'); episode = id; PL.start(episodeOf(p)); podShow(); paint(); } catch { episode = null; toast('That episode could not be opened.'); bar(); } }
+async function podPlay(id) { L.wake(); digEnd(); try { const p = await fetchIdea(id); for (const x of lines) x.classList.remove('saying'); episode = id; PL.start(episodeOf(p)); podShow(); paint(); } catch { episode = null; toast('That episode could not be opened.'); bar(); } }
 function podDone() { const l = pods(), i = l.indexOf(episode), left = l.filter(x => x !== episode), n = left[i < 0 ? 0 : i] ?? left[0]; setPods(left); if (n) podPlay(n); else { episode = null; bar(); podShow(); toast('That was the last episode in your queue.'); } }
 // The rabbit hole podcast. It writes itself as it goes: each stop is chosen when the last one ends, from what that idea connects to,
 // leaning towards what the reader likes and has not read. Moving about on the map steers it. It runs until stopped or until the hole is used up.
@@ -300,7 +301,7 @@ let dig = null, awake = null;
 function digEnd() { if (!dig) return; dig = null; awake?.then(l => l?.release()).catch(() => { }); awake = null; if (tab === 'holes') holes(); }
 const stayUp = () => { if (dig && navigator.wakeLock && !document.hidden) awake = navigator.wakeLock.request('screen').catch(() => null); }; // phones silence the voice when the screen locks
 document.addEventListener('visibilitychange', stayUp);
-function digStart(k) { const id = by[k] ? k : nbrs(k).find(n => by[n[0]])?.[0]; if (!id) return; PL.stop(); digEnd(); for (const x of lines) x.classList.remove('saying'); dig = { path: [], busy: 0, over: 0 }; stayUp(); if (k !== id) walk.push(id); digPlay(id); }
+function digStart(k) { L.wake(); const id = by[k] ? k : nbrs(k).find(n => by[n[0]])?.[0]; if (!id) return; PL.stop(); digEnd(); for (const x of lines) x.classList.remove('saying'); dig = { path: [], busy: 0, over: 0 }; stayUp(); if (k !== id) walk.push(id); digPlay(id); }
 function digPick(from) { // the best unplayed neighbour of an idea
   const T = R.taste(P, S.items, S.prefs), M = new Set(S.prefs.mute);
   return [...(G.get(from) || [])].filter(([i]) => by[i] && !dig.path.includes(i) && !M.has(by[i].d)).map(([i, why]) => [i, why, (T.d[by[i].d] || 0) + (S.items[i]?.x ? 0 : .6) + (by[i].d === by[from].d ? 0 : .3) + Math.random() * .5]).sort((a, b) => b[2] - a[2])[0];
@@ -321,20 +322,20 @@ function digPlay(id, from) {
   ensure(id).then(() => go(by[id])).catch(() => { if (dig !== me) return; episode = null; digEnd(); bar(); toast('The next stop could not be fetched.'); });
 }
 function podAct(k, id) {
-  if (k === 'add') { if (!pods().includes(id)) setPods([...pods(), id]); touch(id); toast(PL.on && episode ? 'Added to your queue. It will play after the others.' : `Added to your podcast queue. ${pods().length > 1 ? `${pods().length} episodes are waiting in Library.` : 'Find it in Library, under Podcast.'}`); }
+  if (k === 'add') { if (!pods().includes(id)) setPods([...pods(), id]); touch(id); if (PL.on && episode) toast('Added to your queue. It will play after the others.'); else { podPlay(id); if (/iPhone|iPod/.test(navigator.userAgent)) toast(QUIET); } }
   if (k === 'rm') { if (episode === id) PL.stop(); setPods(pods().filter(x => x !== id)); }
   if (k === 'top') setPods([id, ...pods().filter(x => x !== id)]);
   if (k === 'play') { if (episode === id) PL.toggle(); else podPlay(id); }
 }
 function podList() {
-  const l = pods(); if (!L.can) return '<p class="empty">This browser cannot read aloud.</p>'; if (!l.length) return '<p class="empty">Nothing queued yet. Open any idea and press Turn this into a podcast. Two voices will talk you through it.</p>';
+  const l = pods(); if (!L.can) return '<p class="empty">This browser cannot read aloud.</p>'; if (!l.length) return '<p class="empty">Nothing queued yet. Open an essay and press Play as a podcast. Two voices will talk you through it.</p>';
   const need = l.filter(id => !by[id]); if (need.length && LIB.b) pullAll(need.map(fileOf)).then(ch => { if (ch) podShow(); });
   const known = l.filter(id => by[id] && !by[id].lite), m = known.reduce((n, id) => n + minutes(episodeOf(by[id]), sayPrefs().r), 0);
   return `<p class="sm" style="margin:10px 0">${l.length} ${l.length === 1 ? 'episode' : 'episodes'}, about ${m} ${m === 1 ? 'minute' : 'minutes'}. Each leaves the queue once it has played.</p>${episode ? '' : `<button class="btn on" data-pod="play" data-pid="${l[0]}" style="margin-bottom:14px">Play the queue</button>`}<div class="list">${l.map((id, i) => by[id] ? `<div class="ep">${row(by[id], `${episode === id ? 'Playing now. ' : ''}${by[id].lite ? '' : `About ${minutes(episodeOf(by[id]), sayPrefs().r)} min. `}${NAMES[by[id].d]}.`)}<p class="btns"><button class="ln" data-pod="play" data-pid="${id}">${episode === id ? 'Pause or play' : 'Play'}</button>${i ? `<button class="ln" data-pod="top" data-pid="${id}">Move to top</button>` : ''}<button class="ln" data-pod="rm" data-pid="${id}">Remove</button></p></div>` : '').join('')}</div>`;
 }
 const setSay = o => { S.prefs.say = { ...sayPrefs(), ...o }; touch('_prefs'); };
 function voiceBox() {
-  const draw = () => { const o = sayPrefs(), V = L.voices(), pickV = (id, l, v, d) => `<p style="margin-top:10px"><label for="${id}">${l}</label></p><select id="${id}"><option value="">${d}</option>${V.map(x => `<option ${x.name === v ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`; return `<h3>Listening</h3>${V.length > 1 ? pickV('vs', 'Voice', o.v, 'Your device’s usual voice') + pickV('vs2', 'Second voice, for podcasts', o.v2, 'Choose one for me') : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
+  const draw = () => { const o = sayPrefs(), V = L.voices(), pickV = (id, l, v, d) => `<p style="margin-top:10px"><label for="${id}">${l}</label></p><select id="${id}"><option value="">${d}</option>${V.map(x => `<option ${x.name === v ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`; return `<h3>Listening</h3>${V.length > 1 ? pickV('vs', 'Voice', o.v, 'Your device’s usual voice') + pickV('vs2', 'Second voice, for podcasts', o.v2, 'Choose one for me') : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px"><b>No sound?</b> Turn the volume up while it is playing, and take your phone off silent: on an iPhone, silent mode can mute this voice even when videos still play. Then try another voice above.</p><p class="sm" style="margin-top:10px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
   dialog(draw(), e => { const b = e.target.closest('[data-go1]'); if (b) { setSay({ go: +b.dataset.go1 }); $('dlg').innerHTML = draw(); hook(); } }); const hook = () => { for (const [i, k] of [['vs', 'v'], ['vs2', 'v2']]) { const v = $(i); if (v) v.onchange = () => { setSay({ [k]: v.value }); PL.again(); }; } }; hook();
 }
 $('player').onclick = e => { const k = e.target.closest('button')?.dataset.p; if (k === 'play') PL.toggle(); if (k === 'back') PL.jump(-1); if (k === 'skip') PL.jump(1); if (k === 'stop') { digEnd(); PL.stop(); } if (k === 'voice') voiceBox(); if (k === 'rate') { const R = [1, 1.25, 1.5, .8]; setSay({ r: R[(R.indexOf(sayPrefs().r) + 1) % R.length] }); bar(); PL.again(); } };
