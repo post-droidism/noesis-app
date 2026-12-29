@@ -29,7 +29,7 @@ export async function picture(p, o) {
     const face = o.dark ? o.ink : '#111'; if (o.dark) { c.fillStyle = '#111'; c.fillRect(0, 0, W, top); } else { c.fillStyle = '#111'; c.fillRect(M, top, w, 2); }
     c.fillStyle = face; c.letterSpacing = '-0.03em'; const [bs, bl] = fit(c, o.big, w, '500', story ? 400 : 340, 80, o.big.length > 14 ? 3 : 1); c.letterSpacing = '0px';
     c.font = `400 40px ${FACE}`; const ul = o.under ? lines(c, o.under, w) : []; let y = top - 56 - Math.max(0, ul.length - 1) * 50; ul.forEach((t, k) => c.fillText(t, M, y + k * 50));
-    y -= ul.length ? 74 : 0; c.font = `500 ${bs}px ${FACE}`; c.letterSpacing = '-0.03em'; bl.forEach((t, k) => c.fillText(t, M - bs * .03, y - (bl.length - 1 - k) * bs * .94)); c.letterSpacing = '0px';
+    y -= ul.length ? 74 : bs * .14; /* room for the tail of a y or g */ c.font = `500 ${bs}px ${FACE}`; c.letterSpacing = '-0.03em'; bl.forEach((t, k) => c.fillText(t, M - bs * .03, y - (bl.length - 1 - k) * bs * .94)); c.letterSpacing = '0px';
   }
   c.fillStyle = '#111'; let y = top + 58; c.font = `italic 400 36px ${FACE}`; c.fillText(o.field, M, y); y += 40 + ts * .72;
   c.font = `500 ${ts}px ${FACE}`; tl.forEach((t, k) => c.fillText(t, M, y + k * ts * .98)); y += (tl.length - 1) * ts * .98 + ts * .28 + 26 + hs * .72;
