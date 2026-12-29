@@ -1,6 +1,8 @@
 import * as R from './rec.js';
 import { PLATES, setBig } from './plates.js';
 import * as W from './grow.js';
+import * as FR from './friends.js';
+const arrived = FR.arrive(); // an invitation or a link from an email, read before the feed looks at the address
 import * as L from './listen.js';
 import { picture } from './share.js';
 import { script, minutes } from './podcast.js';
@@ -41,7 +43,7 @@ try { const o = JSON.parse(localStorage.getItem('noesis') || 'null'); if (o?.ite
 const it = id => S.items[id] ||= {};
 const docOf = k => k === '_prefs' ? S.prefs : k === '_days' ? S.days : S.items[k];
 let lsT, dbT;
-function touch(k) { const d = docOf(k); if (d) d.t = Date.now(); dirty.add(k); clearTimeout(lsT); lsT = setTimeout(local, 150); clearTimeout(dbT); dbT = setTimeout(flush, 1200); }
+function touch(k) { const d = docOf(k); if (d) d.t = Date.now(); dirty.add(k); if (k[0] !== '_') FR.changed(); clearTimeout(lsT); lsT = setTimeout(local, 150); clearTimeout(dbT); dbT = setTimeout(flush, 1200); }
 function local() { const j = JSON.stringify(S); try { localStorage.setItem('noesis', j); } catch { } window.noesis?.save(j); }
 async function flush() {
   if (!col || !ready) return;
@@ -51,13 +53,27 @@ async function flush() {
     finally { busy.delete(k); } }
 }
 function setSync(s) { if (sync !== s) { sync = s; const e = $('sync'); if (e) e.textContent = SYNC[s]; } }
-const SYNC = { local: 'Kept on this device only. Noesis has no accounts, and nothing you do here is sent to us.', synced: 'Saved to your private space, and available on any device where you sign in to Claude.', refused: 'This copy is read-only for you, so your progress stays in this browser.' };
+const SYNC = { local: FR.ready ? 'Kept on this device. If you make a friends account, only what you choose to share is sent.' : 'Kept on this device only. Noesis has no accounts, and nothing you do here is sent to us.', synced: 'Saved to your private space, and available on any device where you sign in to Claude.', refused: 'This copy is read-only for you, so your progress stays in this browser.' };
 addEventListener('pagehide', () => { leave(); local(); flush(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { leave(); local(); flush(); } else enter(cur); });
 const today = f => { const k = R.dayKey(), d = S.days.d[k] ||= {}; f(d); touch('_days'); };
 
+// Titles written in the "Subject: what about it" manner are cut to the subject, and a few are reworded.
+const RETITLE = {
+  'g-al-khwarizmi-and-the-book-that-named-algebra': 'The book that named algebra', 'g-cyc-forty-years-of-typing-out-common-sense': 'Forty years of typing out common sense', 'g-efficient-market-hypothesis-prices-that-already-know': 'Prices that already know',
+  'g-gender-as-performance-what-butler-actually-claimed': 'What Butler said about gender', 'g-hesychasm-praying-until-the-light-appears': 'Praying until the light appears', 'g-luther-s-ninety-five-theses-nailed-posted-or-mailed': 'Did Luther nail up his theses?',
+  'g-niche-construction-organisms-shaping-their-own-selection': 'Niche construction', 'g-possible-worlds-real-places-or-useful-fiction': 'Possible worlds', 'g-the-death-mask-a-cast-taken-from-the-dead': 'The death mask', 'g-the-orphic-gold-leaves-directions-for-the-dead': 'Directions for the dead',
+  'g-tyranny-of-the-majority-when-numbers-become-power': 'The tyranny of the majority', 'g-why-23-people-probably-include-a-shared-birthday': 'Twenty-three people and a birthday', 'g-bion-s-containment-how-another-mind-digests-feeling': 'Bion on being contained', 'g-euler-s-identity-a-half-turn-written-as-algebra': 'A half-turn, written as algebra',
+  'g-machado-de-assis-and-the-dead-narrator': 'Machado’s dead narrator', 'g-pyrrhonian-scepticism-suspending-judgement-to-find-calm': 'The calm of not deciding', 'g-snowball-earth-and-the-origin-of-animals': 'Snowball Earth', 'g-the-cut-up-writing-by-scissors-and-chance': 'Writing with scissors', 'g-the-little-ice-age-a-cooling-nobody-can-date': 'The Little Ice Age',
+  'g-cuneiform-wedges-pressed-into-clay-for-three-thousand-ye': 'Wedges in clay', 'g-rabia-of-basra-and-worship-without-reward': 'Rabia of Basra', 'g-when-the-preference-comes-before-the-ornament': 'The preference came first', 'g-why-females-choose-and-why-tails-grow-absurd': 'Why tails grow absurd',
+  'g-why-physics-needs-a-tidy-beginning-to-explain-time': 'Time needs a tidy beginning', 'g-yoruba-orishas-many-powers-one-distant-creator': 'The orishas', 'g-cajal-golgi-and-the-separate-nerve-cell': 'Cajal against Golgi', 'g-durga-and-mahisha-the-goddess-made-from-anger': 'The goddess made from anger',
+  'g-kierkegaard-s-leap-a-phrase-he-never-used': 'The leap Kierkegaard never named', 'g-moore-holds-up-his-hands-and-claims-a-proof': 'Moore holds up his hands', 'g-more-is-different-anderson-and-broken-symmetry': 'More is different', 'g-piaget-s-conservation-tasks-why-taller-glasses-hold-more': 'Why the taller glass holds more',
+  'g-the-hanseatic-league-a-trading-network-without-a-foundin': 'The Hanseatic League', 'g-the-kelly-criterion-how-much-of-a-winning-edge-to-stake': 'How much to stake on a winning bet', 'g-the-napoleonic-code-one-law-for-all-france': 'One law for all France', 'g-parkinson-s-law-a-joke-that-counted-civil-servants': 'Parkinson’s law',
+  'g-the-golden-dawn-and-its-enciphered-founding-papers': 'The Golden Dawn’s cipher papers', 'g-the-michelson-morley-experiment-and-the-missing-aether-w': 'The missing aether wind', 'g-the-dunhuang-library-cave-and-its-unexplained-sealing': 'The sealed cave at Dunhuang' };
+const tidy = p => { if (/^g-/.test(p.id)) p.t = RETITLE[p.id] || (/^.{4,}?: /.test(p.t) ? p.t.slice(0, p.t.indexOf(': ')) : p.t); return p; };
+
 // ---------- Posts ----------
 let BASE = [], EXTRA = [], SHARDS = new Map(), FULL = new Map(), TOPICS = {}, HID = new Set(), P = [], by = {}, G = new Map(), editor = false, db = null, uidv = null;
-function rebuild() { const ids = new Set(BASE.map(b => b.id)), more = []; for (const p of [...LIBP.values(), ...EXTRA, ...[...SHARDS.values()].flat()]) if (!ids.has(p.id)) { ids.add(p.id); more.push(FULL.get(p.id) || p); } P = [...BASE, ...more].filter(p => !HID.has(p.id)); by = Object.fromEntries(P.map(p => [p.id, p])); G = R.graph(P); }
+function rebuild() { const ids = new Set(BASE.map(b => b.id)), more = []; for (const p of [...LIBP.values(), ...EXTRA, ...[...SHARDS.values()].flat()]) if (!ids.has(p.id)) { ids.add(p.id); more.push(FULL.get(p.id) || p); } P = [...BASE, ...more].filter(p => !HID.has(p.id)); more.forEach(tidy); by = Object.fromEntries(P.map(p => [p.id, p])); G = R.graph(P); }
 
 // ---------- The large library: files under lib/, so its size is not bound by the database ----------
 // lib/manifest.json holds { b: number of files, n: ideas, d: ideas per discipline }. An idea lives in file hash(id) % b.
@@ -78,7 +94,7 @@ async function widen(n = 2) { // more unread ideas, from files not opened yet
 }
 function titles() { // every id, title and discipline, fetched only for searching and for avoiding duplicates
   if (!LIB.b) return Promise.resolve(TITLES = []);
-  return titling ||= fetch('lib/titles.json').then(r => { if (!r.ok) throw Error('titles'); return r.json(); }).then(l => TITLES = l.filter(x => D[x[2]]).map(([id, t, d, topic]) => ({ id, t, d, topic, hook: '', who: [], rel: [], read: [], src: [], nx: [] }))).catch(e => { titling = null; throw e; });
+  return titling ||= fetch('lib/titles.json').then(r => { if (!r.ok) throw Error('titles'); return r.json(); }).then(l => TITLES = l.filter(x => D[x[2]]).map(([id, t, d, topic]) => tidy({ id, t, d, topic, hook: '', who: [], rel: [], read: [], src: [], nx: [] }))).catch(e => { titling = null; throw e; });
 }
 const ALL = () => TITLES?.length ? [...P, ...TITLES.filter(x => !by[x.id])] : P;
 const total = () => P.length + Math.max(0, LIB.n - LIBP.size);
@@ -89,7 +105,7 @@ async function openLib() { try { const r = await fetch('lib/manifest.json'); if 
 const fetching = new Map();
 function ensure(id) {
   const p = by[id]; if (!p?.lite) return Promise.resolve(p); if (fetching.has(id)) return fetching.get(id);
-  const j = db.doc('ideas/' + id).get().then(s => { if (!s.exists) throw Error('missing'); const o = JSON.parse(s.data().j); if (s.data().chk) o.chk = s.data().chk; Object.assign(p, o); delete p.lite; FULL.set(id, p); if (by[id] && by[id] !== p) { Object.assign(by[id], o); delete by[id].lite; } return p; }).finally(() => fetching.delete(id));
+  const j = db.doc('ideas/' + id).get().then(s => { if (!s.exists) throw Error('missing'); const o = JSON.parse(s.data().j); if (s.data().chk) o.chk = s.data().chk; Object.assign(p, o); delete p.lite; tidy(p); FULL.set(id, p); if (by[id] && by[id] !== p) { Object.assign(by[id], o); delete by[id].lite; tidy(by[id]); } return p; }).finally(() => fetching.delete(id));
   fetching.set(id, j); return j;
 }
 
@@ -123,46 +139,46 @@ function deeper(p) {
   return l.length ? `<h3>Go deeper</h3>${l.join('')}` : '';
 }
 const made = p => p.made ? '<p class="made">Written by Claude in December 2026. Some of its facts were compared with the encyclopedia page under Sources. No person has reviewed it.</p>' : p.own ? '<p class="made">Written by Claude in December 2026 from general knowledge. The link under Sources is for checking it: the text has not been compared with it line by line.</p>' : p.gen ? `<p class="made">Written by Claude on ${when(p.gen)} ${p.src.length ? 'from the web pages listed under Sources' : 'without web sources'}. ${p.chk ? `Checked again on ${when(p.chk.at)}: ${esc(p.chk.t)}` : 'Nobody has reviewed it.'}</p>` : '';
-function shell(p) { const e = document.createElement('article'); e.className = 'card cloth shut'; e.style.setProperty('--c', D[p.d][1]); e.dataset.id = p.id; e.setAttribute('aria-label', p.t); e.innerHTML = `${artHTML(p)}<div class="txt"><p class="meta">${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>${p.art.startsWith('plate') ? 'Open and try it' : 'Read it'}</button><p data-wait>Fetching the rest…</p></div>`; return e; }
+function shell(p) { const e = document.createElement('article'); e.className = 'card cloth shut'; e.style.setProperty('--c', D[p.d][1]); e.dataset.id = p.id; e.setAttribute('aria-label', p.t); e.innerHTML = `${artHTML(p)}<div class="txt"><p class="meta">${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>Read</button><p data-wait>Fetching the rest…</p></div>`; return e; }
 function card(p, reason) {
   const e0 = p.lite && shell(p); if (e0) return e0;
   const l = S.prefs.lv, e = document.createElement('article'), x = it(p.id), open = l >= 4, notes = l >= 3 || x.r;
   e.className = 'card cloth shut'; e.style.setProperty('--c', D[p.d][1]); e.dataset.id = p.id; e.setAttribute('aria-label', p.t);
   e.innerHTML = `${artHTML(p)}<div class="txt"><p class="meta">${esc(NAMES[p.d])}. ${esc(F[p.f])}${p.f === 'whatif' ? '' : '.'} <button data-st="${esc(p.st)}">${esc(p.st)}</button></p>
-    <h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>${p.art.startsWith('plate') ? 'Open and try it' : 'Read it'}</button>
-    <div class="body"><p>${esc(p.body)}</p>${p.ctx ? `<p>${esc(p.ctx)}</p>` : ''}<p><i>Why it matters.</i> ${esc(p.why)}${l >= 2 ? ' ' + esc(p.deep) : ''}</p></div>${made(p)}${L.can ? `<div class="btns pod" data-podbox="${p.id}">${podBtns(p.id)}</div>` : ''}
+    <h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>${resume(p.id) ? `Carry on, ${Math.round(resume(p.id) * 20) * 5}% read` : x.x ? 'Read again' : p.art.startsWith('plate') ? 'Try it' : 'Read'}</button>
+    <div class="body"><p>${esc(p.body)}</p><p>${esc(p.why)}${l >= 2 ? ' ' + esc(p.deep) : ''}</p>${p.ctx ? `<p>${esc(p.ctx)}</p>` : ''}</div>${made(p)}${L.can ? `<div class="btns pod" data-podbox="${p.id}">${podBtns(p.id)}</div>` : ''}
     ${p.poll ? `<div class="aside"><h3>${esc(p.poll.q)}</h3><div class="opts" data-poll="${p.id}">${p.poll.o.map((o, i) => `<button data-o="${i}" ${x.p === i ? 'class="y"' : ''}>${esc(o[0])}</button>`).join('')}</div><p class="sm" aria-live="polite">${x.p >= 0 ? esc(p.poll.o[x.p][1]) : ''}</p></div>` : ''}
-    <h3>From here</h3>${threads(p)}${unwritten(p)}
+    <h3>Connected</h3>${threads(p)}${unwritten(p)}
     ${deeper(p)}
     <button class="more" data-more aria-expanded="${open}">Notes, sources and a question</button>
     <div class="deep" ${open ? '' : 'hidden'}>
       ${quiz(p)}
-      <h3>Notes</h3><p data-notes="${p.id}">${notes ? esc(p.adv) : 'Answer the question correctly to open these, or choose a higher level in Profile.'}</p>
+      <h3>Notes</h3><p data-notes="${p.id}">${notes ? esc(p.adv) : 'Answer the question correctly to open these, or choose a higher level in Settings.'}</p>
       <h3>Sources</h3><ul>${p.src.map(s => `<li>${ext(s[1], s[0])}</li>`).join('')}</ul>
       ${p.read.length ? `<h3>Books</h3><ul>${p.read.map(r => `<li><i>${esc(r[1])}</i>, ${esc(r[0])}, ${esc(yr(r[2]))}. ${ext(olib(r[0], r[1]), 'Open Library')}, ${ext('https://archive.org/search?query=' + encodeURIComponent(r[1] + ' ' + r[0]), 'Internet Archive')}</li>`).join('')}</ul>` : ''}
-      <h3>Listen, watch, dig</h3>${further(p)}
+      <h3>Elsewhere</h3>${further(p)}
       ${p.who?.length ? `<h3>People</h3><p>${p.who.map(w => `<button class="ln" data-who="${esc(w)}">${esc(w)}</button>`).join(', ')}</p>` : ''}
       <h3><label for="n-${p.id}">Your note</label></h3><textarea id="n-${p.id}" rows="2" data-note="${p.id}" placeholder="Only you can see this">${esc(x.n || '')}</textarea>
       <p class="btns" style="margin-top:12px"><button class="ln" data-col="${p.id}">Add to a collection</button><button class="ln" data-flag="${p.id}">Report an error</button>${p.gen && editor ? `${ask ? `<button class="ln" data-chk="${p.id}">Check it against the web</button>` : ''}<button class="ln" data-out="${p.id}">Take it out</button>` : ''}</p>
-    </div>${reason ? `<p class="why">${esc(reason)}</p>` : ''}<button class="btn next" data-next>Next idea</button></div>`;
+    </div><p class="rec" data-rec="${p.id}">${recLine(p.id)}</p>${reason ? `<p class="why">${esc(reason)}</p>` : ''}<button class="btn next" data-next>Next essay</button></div>`;
   return e;
 }
 function special(c, html, key) { const e = document.createElement('article'); e.className = 'card solo cloth'; e.style.setProperty('--c', c); e.dataset.k = key; e.innerHTML = `<div class="txt">${html}</div>`; return e; }
-function reviewCard(p) { return special(D[p.d][1], `<p class="meta">Do you remember? ${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2>${quiz(p)}<button class="thread" data-go="${p.id}"><b>Read it again.</b> ${esc(p.hook)}</button>`, 'review'); }
+function reviewCard(p) { return special(D[p.d][1], `<p class="meta">From before. ${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2>${quiz(p)}<button class="thread" data-go="${p.id}"><b>Read it again.</b> ${esc(p.hook)}</button>`, 'review'); }
 // A guess before reading. It is only for fun: it is kept apart from the review questions, so a miss is never held against anyone.
-function guessCard(p) { const e = special(D[p.d][1], `<p class="meta">Have a guess. ${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><h3>${esc(p.q[0])}</h3><div class="opts" data-guess="${p.id}">${mix(p).map(([t, i]) => `<button data-o="${i}">${esc(t)}</button>`).join('')}</div><p class="sm" aria-live="polite"></p>`, 'guess'); e.classList.add('guess'); e.dataset.gid = p.id; return e; }
+function guessCard(p) { const e = special(D[p.d][1], `<p class="meta">Guess first. ${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><h3>${esc(p.q[0])}</h3><div class="opts" data-guess="${p.id}">${mix(p).map(([t, i]) => `<button data-o="${i}">${esc(t)}</button>`).join('')}</div><p class="sm" aria-live="polite"></p>`, 'guess'); e.classList.add('guess'); e.dataset.gid = p.id; return e; }
 function guessed(box, i) {
   if (box.dataset.done) return; box.dataset.done = 1; const p = by[box.dataset.guess], ok = i === p.q[2]; for (const b of box.children) { b.disabled = true; b.className = +b.dataset.o === p.q[2] ? 'y' : +b.dataset.o === i ? 'n' : ''; }
   it(p.id).g = ok ? 2 : 1; touch(p.id); let n = 0, r = 0; today(d => { n = d.gn = (d.gn || 0) + 1; r = d.gr = (d.gr || 0) + (ok ? 1 : 0); });
-  feed.focus({ preventScroll: true }); const o = box.nextElementSibling; o.textContent = `${ok ? 'Yes.' : 'Not quite.'} ${p.q[3]}${n > 1 ? ` That is ${r} of ${n} today.` : ''}`; o.insertAdjacentHTML('afterend', `<button class="btn" data-go="${p.id}">Read the story</button>`);
+  feed.focus({ preventScroll: true }); const o = box.nextElementSibling; o.textContent = `${ok ? 'Right.' : 'No.'} ${p.q[3]}${n > 1 ? ` That is ${r} of ${n} today.` : ''}`; o.insertAdjacentHTML('afterend', `<button class="btn" data-go="${p.id}">Read the story</button>`);
 }
 // The last line of an essay names what is waiting below it
-function tease(e = cur) { const b = e?.querySelector('[data-next]'), n = e?.nextElementSibling; if (b && n) b.textContent = n.dataset.id && by[n.dataset.id] ? 'Next: ' + by[n.dataset.id].t : n.dataset.k === 'guess' ? 'Next: have a guess' : 'Next idea'; }
+function tease(e = cur) { const b = e?.querySelector('[data-next]'), n = e?.nextElementSibling; if (b && n) b.textContent = n.dataset.id && by[n.dataset.id] ? 'Next: ' + by[n.dataset.id].t : n.dataset.k === 'guess' ? 'Next: a guess' : 'Next essay'; }
 function dailyCard() { // which reason really links two ideas
   const h = R.hash('d' + R.dayKey()), E = P.flatMap(p => p.rel.filter(r => by[r[0]]).map(r => [p, by[r[0]], r[1]])), [a, b, w] = E[h % E.length], o = [[w, 1]];
   for (let k = 7; o.length < 3; k += 13) { const e = E[(h + k * 31) % E.length]; if (!o.some(x => x[0] === e[2]) && e[0] !== a && e[1] !== b && e[0] !== b) o.push([e[2], 0]); }
   o.sort((x, y) => R.hash(x[0] + h) - R.hash(y[0] + h));
-  return special('#f1cb48', `<p class="meta">One for today.</p><h2>What joins these two?</h2><p class="hook">${esc(a.t)} and ${esc(b.t)}</p><div class="opts" data-daily>${o.map(x => `<button data-o="${x[1]}">${esc(x[0])}</button>`).join('')}</div><p class="sm" aria-live="polite"></p><h3>Need a hint?</h3><button class="thread" data-go="${a.id}"><b>${esc(a.t)}.</b> ${esc(a.hook)}</button><button class="thread" data-go="${b.id}"><b>${esc(b.t)}.</b> ${esc(b.hook)}</button>`, 'daily');
+  return special('#f1cb48', `<p class="meta">One for today.</p><h2>What joins these two?</h2><p class="hook">${esc(a.t)} and ${esc(b.t)}</p><div class="opts" data-daily>${o.map(x => `<button data-o="${x[1]}">${esc(x[0])}</button>`).join('')}</div><p class="sm" aria-live="polite"></p><h3>The two essays</h3><button class="thread" data-go="${a.id}"><b>${esc(a.t)}.</b> ${esc(a.hook)}</button><button class="thread" data-go="${b.id}"><b>${esc(b.t)}.</b> ${esc(b.hook)}</button>`, 'daily');
 }
 function dress(e) { const pl = e.querySelector('[data-plate]'); if (pl) PLATES[pl.dataset.plate](pl, P); const b = e.querySelector('[data-big]'); if (b) figs.observe(b); }
 function mount(e, before = null) { feed.insertBefore(e, before); io.observe(e); dress(e); const id = e.dataset.id;
@@ -172,20 +188,20 @@ const figs = new ResizeObserver(l => l.forEach(x => setBig(x.target))); document
 function grow(n = 3) {
   if (LIB.b && P.reduce((s, p) => s + !it0(p.id).s, 0) < 250) widen();
   for (let k = 0; k < n; k++) {
-    if (queue.length) { const id = queue.shift(); if (by[id]) { recent.push(id); mount(card(by[id], 'You are walking a trail.')).dataset.fix = 1; } continue; }
+    if (queue.length) { const id = queue.shift(); if (by[id]) { recent.push(id); mount(card(by[id], 'Next on the trail.')).dataset.fix = 1; } continue; }
     if (slot === 2 && !(S.days.d[R.dayKey()] || {}).dl && !feed.querySelector('[data-k=daily]')) mount(dailyCard());
     if (slot % 4 === 1) { const p = R.due(P, S.items).find(p => !reviews.has(p.id)); if (p?.lite) ensure(p.id).catch(() => { }); else if (p) { reviews.add(p.id); mount(reviewCard(p)); } }
     if (slot >= 5 && canWrite() && S.prefs.grow === undefined && !feed.querySelector('[data-k=grow]')) mount(growCard());
     if (slot % 4 === 3 && feed.lastElementChild?.dataset.k !== 'guess') { const g = R.next(P.filter(p => !p.lite && !it0(p.id).g && p.q?.[1]?.length > 2), S.items, S.prefs, recent, 0, NAMES); if (g && !it0(g.id).s) { recent.push(g.id); mount(guessCard(by[g.id])); } }
     const x = R.next(P, S.items, S.prefs, recent, slot++, NAMES);
-    if (!x) { if (!feed.querySelector('article')) mount(special('#f1cb48', '<h2>Every discipline is muted</h2><p>Turn at least one back on in Profile.</p>', 'none')); return; }
+    if (!x) { if (!feed.querySelector('article')) mount(special('#f1cb48', '<h2>Every discipline is muted</h2><p>Turn at least one back on in Settings.</p>', 'none')); return; }
     recent.push(x.id); kinds[x.id] = x.k; { const e = card(by[x.id], x.why); e.dataset.why = x.why; mount(e); }
   }
 }
 // A cover opens into its essay in place. Opening is the clearest sign of interest, so it is recorded.
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 function unfold(e, quiet) {
-  if (!e.classList.contains('shut')) return; e.classList.remove('shut'); const id = e.dataset.id; it(id).o = 1; touch(id);
+  if (!e.classList.contains('shut')) return; const id = e.dataset.id, at = resume(id); e.classList.remove('shut'); e.dataset.at = performance.now(); it(id).o = 1; it(id).on = (it(id).on || 0) + 1; touch(id); if (at && !quiet) { feed.focus({ preventScroll: true }); return jump(e, at); }
   if (!quiet) feed.focus({ preventScroll: true }); if (!quiet && innerWidth < 900) e.querySelector('h2').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
 }
 function heart(x, y) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'heart'); s.setAttribute('aria-hidden', 'true'); s.style.left = x + 'px'; s.style.top = y + 'px'; s.innerHTML = '<path d="M12 21C5 15.500 2 12 2 8.300 2 5.300 4.300 3 7.200 3 9.200 3 11 4.100 12 5.800 13 4.100 14.800 3 16.800 3 19.700 3 22 5.300 22 8.300 22 12 19 15.500 12 21z"/>'; document.body.append(s); setTimeout(() => s.remove(), 760); }
@@ -196,6 +212,31 @@ function tapped(e) { // double tap on the picture likes it; one tap on the words
   if (!e.target.closest('.art') || e.target.closest('.cell')) return;
   if (tap[1] === c && e.timeStamp - tap[0] < 340) { tap = [0, null]; window.noesis?.tick(); heart(e.clientX, e.clientY); const x = it(id); if (x.l !== 1) { x.l = 1; touch(id); replan(); paint(); } } else tap = [e.timeStamp, c];
 }
+// ---------- Reading record: what was read, when, for how long and how far ----------
+// On an idea: o opened, on times opened, rd seconds with the essay open, pc furthest point reached (0 to 1), x finished, xt when, lt last read, ur marked unread by hand.
+// On a day: l is a list of [id, seconds, when]. It is kept for KEEP days; after that only the finish date and total time remain, on the idea itself.
+const KEEP = 60, plural = (n, w, ws = w + 's') => `${n.toLocaleString('en')} ${n === 1 ? w : ws}`, spell = s => s < 45 ? 'under a minute' : plural(Math.round(s / 60), 'minute'), secs = x => x.rd ?? (x.o ? x.d || 0 : 0);
+const times = n => n === 2 ? 'twice' : n + ' times';
+const doneAt = x => x.x ? x.xt || x.lt || x.f || x.t : 0, dayOf = k => { const [y, m, d] = k.split('-'); return new Date(y, m - 1, d); };
+const openFor = (e, now = performance.now()) => t0 && e && !e.classList.contains('shut') ? Math.min(180, (now - Math.max(t0, +e.dataset.at || 0)) / 1000) : 0;
+const resume = id => { const x = it0(id); return x.o && !x.x && x.pc > .12 && x.pc < .9 ? x.pc : 0; };
+const recLine = id => { const x = it0(id); return `${x.x ? `Finished on ${when(doneAt(x))}.` : 'Not finished yet.'} ${x.on > 1 ? `Opened ${times(x.on)}, ${spell(secs(x))} in all. ` : ''}<button class="ln" data-mk="${id}">${x.x ? 'Mark as unread' : 'Mark as read'}</button>${FR.hidden(id)}`; };
+const redoLine = id => feed.querySelectorAll(`[data-rec="${CSS.escape(id)}"]`).forEach(e => e.innerHTML = recLine(id));
+function setRead(id, on, hand) {
+  const x = it(id); if (!!x.x === !!on) return; const k = R.dayKey(on ? Date.now() : doneAt(x));
+  if (on) { x.x = 1; x.xt = Date.now(); delete x.ur; } else { x.x = 0; x.xt = 0; x.ur = 1; } x.f ||= Date.now(); if (hand && on) x.o = 1;
+  const d = S.days.d[k] ||= {}; d.r = Math.max(0, (d.r || 0) + (on ? 1 : -1)); touch('_days'); touch(id); redoLine(id);
+}
+function mark() { // how far down the essay on screen has been read; the hairline under the title shows it
+  const id = cur?.dataset.id, b = tab === 'feed' && id && by[id] && !cur.classList.contains('shut') && cur.querySelector('.body'), bar = $('prog'); if (!b) { bar.hidden = true; return; }
+  const r = b.getBoundingClientRect(), f = feed.getBoundingClientRect(), at = Math.max(0, Math.min(1, (f.bottom - r.top) / r.height)), x = it(id); if (!r.height) return;
+  if (at > (x.pc || 0)) x.pc = Math.round(at * 100) / 100; bar.hidden = false; bar.firstChild.style.width = at * 100 + '%';
+  if (!x.x && !x.ur && x.pc >= .9 && (x.rd || 0) + openFor(cur) >= R.seconds(by[id]) * .5) setRead(id, 1);
+}
+let mt = 0; feed.addEventListener('scroll', () => { mt ||= requestAnimationFrame(() => { mt = 0; mark(); if (leg < 0 && !$('tour').hidden && feed.scrollTop > 200) tour(-1); }); }, { passive: true }); setInterval(() => { if (!document.hidden) mark(); }, 1500);
+function jump(e, at) { const b = e.querySelector('.body').getBoundingClientRect(), f = feed.getBoundingClientRect(); feed.scrollTop += b.top + at * b.height - f.top - f.height * .55; mark(); }
+function logged(id, s) { today(d => { d.l ||= []; const e = d.l.find(e => e[0] === id); if (e) { e[1] = Math.round(e[1] + s); e[2] = Date.now(); } else d.l.push([id, Math.round(s), Date.now()]); }); const old = R.dayKey(Date.now() - KEEP * R.DAY); for (const k in S.days.d) if (k < old) delete S.days.d[k].l; }
+
 // When a reaction is strong enough to change the picture, drop what was queued below and choose again.
 // The very next card stays: it is already drawn, so a quick flick never meets a blank.
 function replan() {
@@ -205,19 +246,19 @@ function replan() {
 const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && tab === 'feed') { if (cur !== e.target) { leave(); cur = e.target; for (const o of feed.querySelectorAll('.on')) o.classList.remove('on'); cur.classList.add('on'); if (stir) replan(); enter(cur); paint(); } } }, { root: feed, rootMargin: '-49% 0px -49% 0px' });
 function enter(e) { tend(); t0 = e?.dataset.id && tab === 'feed' && !document.hidden ? performance.now() : 0; if (e && [...feed.children].indexOf(e) >= feed.children.length - 4) grow(); tease(e); }
 function leave() {
-  if (!t0 || !cur?.dataset.id) return; const s = Math.min(180, (performance.now() - t0) / 1000), id = cur.dataset.id, x = it(id); t0 = 0; if (s < .8) return;
-  const was = x.x; x.d = Math.round(((x.d || 0) + s) * 10) / 10; x.s = (x.s || 0) + 1; x.f ||= Date.now(); if (kinds[id]) x.k = kinds[id]; if (x.o && by[id] && x.d >= R.seconds(by[id]) * .6) x.x = 1; if (x.x !== was || x.o || s < 2) stir = true;
-  touch(id); today(d => { d.s = Math.round((d.s || 0) + s); if (x.x && !was) d.r = (d.r || 0) + 1; });
+  if (!t0 || !cur?.dataset.id) return; const s = Math.min(180, (performance.now() - t0) / 1000), id = cur.dataset.id, x = it(id), sr = openFor(cur); mark(); t0 = 0; if (s < .8) return;
+  const was = x.x; x.d = Math.round(((x.d || 0) + s) * 10) / 10; x.s = (x.s || 0) + 1; x.f ||= Date.now(); if (kinds[id]) x.k = kinds[id]; if (sr >= 2) { x.rd = Math.round(((x.rd ?? (x.o ? x.d - s : 0)) + sr) * 10) / 10; x.lt = Date.now(); logged(id, sr); redoLine(id); } if (x.x !== was || x.o || s < 2) stir = true;
+  touch(id); today(d => { d.s = Math.round((d.s || 0) + s); });
 }
 function reset(first) { leave(); feed.textContent = ''; cur = null; recent = []; slot = 0; reviews.clear(); if (first && by[first]) { recent.push(first); unfold(mount(card(by[first])), 1); } grow(4); feed.scrollTop = 0; cur = feed.querySelector('article'); enter(cur); paint(); }
 function goTo(id) { // open an idea right after the present one, without leaving the feed
-  if (!by[id]) { if (LIB.b && !got.has(fileOf(id))) pullAll([fileOf(id)]).then(() => by[id] ? goTo(id) : toast('That idea could not be opened.')); return; } show('feed'); const n = cur?.nextSibling, e = n?.dataset?.id === id ? n : mount(card(by[id], cur?.dataset.id && G.get(id)?.has(cur.dataset.id) ? `You followed a thread from ${by[cur.dataset.id].t}.` : 'You chose it.'), n || null); if (!recent.includes(id)) recent.push(id); unfold(e, 1); e.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
+  if (!by[id]) { if (LIB.b && !got.has(fileOf(id))) pullAll([fileOf(id)]).then(() => by[id] ? goTo(id) : toast('That idea could not be opened.')); return; } show('feed'); const n = cur?.nextSibling, e = n?.dataset?.id === id ? n : mount(card(by[id], cur?.dataset.id && G.get(id)?.has(cur.dataset.id) ? `You followed a thread from ${by[cur.dataset.id].t}.` : 'You chose it.'), n || null); if (!recent.includes(id)) recent.push(id); const at = e.classList.contains('shut') && resume(id); unfold(e, 1); if (at) return jump(e, at); e.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
 }
 
 // ---------- Actions ----------
 let voice = null, talking = false;
 function paint() {
-  const p = by[cur?.dataset.id], x = p ? it(p.id) : {}; const c = tab === 'feed' && cur ? cur.style.getPropertyValue('--c') : '#f1cb48'; document.body.style.setProperty('--c', c); $('where').textContent = tab === 'feed' && !p ? 'Scroll deeper. Think differently.' : '';
+  const p = by[cur?.dataset.id], x = p ? it(p.id) : {}; const c = tab === 'feed' && cur ? cur.style.getPropertyValue('--c') : '#f1cb48'; document.body.style.setProperty('--c', c);
   $('acts').hidden = tab !== 'feed'; const a = (k, l, on) => `<button data-a="${k}" ${on === undefined ? '' : `aria-pressed="${!!on}"`} ${p ? '' : 'disabled'}>${l}</button>`;
   $('acts').innerHTML = a('like', x.l === 1 ? 'Liked' : 'Like', x.l === 1) + a('save', x.v ? 'Saved' : 'Save', x.v) + a('hole', 'Follow') + (voice || L.can ? a('listen', talking || PL.on ? 'Stop' : 'Listen', talking || PL.on) : '') + a('share', 'Share') + a('less', 'Less');
 }
@@ -225,7 +266,7 @@ let tt; function toast(m) { const e = $('toast'); e.textContent = m; e.className
 async function say(p) {
   if (!voice) return PL.on ? PL.stop() : aloud(cur);
   const stop = () => { talking = false; paint(); }; if (talking) { voice.stop(); return stop(); }
-  talking = true; paint(); try { await voice.speak([p.t + '.', p.hook, p.body, p.ctx || '', p.why].join(' ').slice(0, 1990), { language: 'en' }); } catch (e) { if (e?.code === 'not_granted') voice = null; if (e?.code && !/stop|replac/.test(e.code + (e.message || ''))) toast('Narration is not available right now.'); } stop();
+  talking = true; paint(); try { await voice.speak([p.t + '.', p.hook, p.body, p.why, p.ctx || ''].join(' ').slice(0, 1990), { language: 'en' }); } catch (e) { if (e?.code === 'not_granted') voice = null; if (e?.code && !/stop|replac/.test(e.code + (e.message || ''))) toast('Narration is not available right now.'); } stop();
 }
 // Listening: the essay opens and each paragraph is marked as it is read. Scrolling away is allowed; the voice carries on.
 let reading = null, lines = [];
@@ -296,7 +337,7 @@ function shareBox(p) {
 const toastOver = m => { const d = $('dlg'); if (!d.open) return toast(m); let o = d.querySelector('.said'); if (!o) { o = document.createElement('p'); o.className = 'said'; o.setAttribute('role', 'status'); d.append(o); } o.textContent = m; }; // a dialog covers the ordinary toast
 $('acts').onclick = async e => {
   const k = e.target.closest('[data-a]')?.dataset.a, p = by[cur?.dataset.id]; if (!k || !p) return; const x = it(p.id);
-  if (k === 'like') { window.noesis?.tick(); x.l = x.l === 1 ? 0 : 1; touch(p.id); replan(); toast(x.l ? 'More along these lines coming up.' : 'Taken back.'); }
+  if (k === 'like') { window.noesis?.tick(); x.l = x.l === 1 ? 0 : 1; touch(p.id); replan(); toast(x.l ? 'Liked.' : 'Like removed.'); }
   if (k === 'save') { x.v = x.v ? 0 : 1; x.vt = Date.now(); touch(p.id); replan(); toast(x.v ? 'Saved to your library.' : 'Removed from your library.'); }
   if (k === 'less') { x.l = -1; touch(p.id); replan(); toast(`You will see less ${NAMES[p.d]}, and not this again.`); cur.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); }
   if (k === 'hole') { walk = [p.id]; show('holes'); }
@@ -308,14 +349,14 @@ function answer(p, i, box) {
   const right = i === p.q[2], x = it(p.id); if (box.dataset.done) return; box.dataset.done = 1;
   for (const b of box.children) { b.disabled = true; if (+b.dataset.o === p.q[2]) b.className = 'y'; else if (+b.dataset.o === i) b.className = 'n'; }
   S.items[p.id] = R.grade(x, right); touch(p.id); today(d => { d.q = (d.q || 0) + 1; if (right) d.c = (d.c || 0) + 1; });
-  box.nextElementSibling.textContent = `${right ? 'Yes.' : 'Not quite.'} ${p.q[3]} This question returns in ${R.GAPS[S.items[p.id].b]} ${R.GAPS[S.items[p.id].b] === 1 ? 'day' : 'days'}.`;
+  box.nextElementSibling.textContent = `${right ? 'Right.' : 'No.'} ${p.q[3]} This question returns in ${R.GAPS[S.items[p.id].b]} ${R.GAPS[S.items[p.id].b] === 1 ? 'day' : 'days'}.`;
   if (right) feed.querySelectorAll(`[data-notes="${CSS.escape(p.id)}"]`).forEach(n => n.textContent = p.adv);
 }
 feed.onclick = e => {
   const t = e.target.closest('button'); if (!t) return tapped(e); const d = t.dataset, box = t.closest('.opts');
   if (d.pod) return podAct(d.pod, d.pid);
   if ('open' in d) return unfold(t.closest('.card')); if ('next' in d) return t.closest('.card').nextElementSibling?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
-  if (d.go) return goTo(d.go);
+  if (d.go) return goTo(d.go); if (d.mk) return setRead(d.mk, !it0(d.mk).x, 1); if (d.hd) { const x = it(d.hd); x.hd = x.hd ? 0 : 1; touch(d.hd); redoLine(d.hd); return toast(x.hd ? 'Your friends will not see this one.' : 'Friends can see this one again.'); }
   if (d.st) return dialog(`<h3>${esc(d.st)}</h3><p>${esc(ST[d.st])}</p>`);
   if ('more' in d) { const x = t.nextElementSibling, q = by[cur?.dataset.id]; x.hidden = !x.hidden; t.setAttribute('aria-expanded', !x.hidden); if (!x.hidden && q) { it(q.id).m = 1; touch(q.id); } return; }
   if (d.who) { walk = ['w:' + d.who]; return show('holes'); }
@@ -349,8 +390,8 @@ let hourly = []; try { hourly = JSON.parse(localStorage.getItem('noesis-hour') |
 const lastHour = () => (hourly = hourly.filter(t => t > Date.now() - 36e5)).length;
 let saves = Promise.resolve(); const inTurn = f => { const j = saves.then(f); saves = j.catch(() => { }); return j; }; // saving is one at a time, as writers share index records
 const unread = () => P.filter(p => p.gen && !it0(p.id).s).length;
-function growCard() { return special('#f1cb48', `<p class="meta">A question from the library.</p><h2>Shall I keep writing?</h2><p class="hook">There are ${total().toLocaleString('en')} ideas here. Claude can go on adding more while you read, following what you enjoy.</p><p>Each one is researched on the web, listed with its sources and kept for good. It uses your own Claude allowance, and Claude will ask your permission the first time. Nobody reviews these ideas, and each says so.</p><div class="btns" style="margin-top:16px"><button class="btn on" data-grow="10">Yes, up to 10 a day</button><button class="btn" data-grow="0">No</button></div><p class="sm" style="margin-top:12px">You can change this in Profile.</p>`, 'grow'); }
-function setGrow(n, hour = 0) { S.prefs.grow = n; S.prefs.hour = hour; touch('_prefs'); fails = 0; rest = 0; if (n || hour) { toast('Good. New ideas will turn up as you read.'); tend(); } status(); }
+function growCard() { return special('#f1cb48', `<p class="meta">For the owner.</p><h2>Add more essays?</h2><p class="hook">There are ${total().toLocaleString('en')} ideas here. Claude can add more while you read, on subjects you like.</p><p>Each one is researched on the web, listed with its sources and kept for good. It uses your own Claude allowance, and Claude will ask your permission the first time. Nobody reviews these ideas, and each says so.</p><div class="btns" style="margin-top:16px"><button class="btn on" data-grow="10">Yes, up to 10 a day</button><button class="btn" data-grow="0">No</button></div><p class="sm" style="margin-top:12px">You can change this in Settings.</p>`, 'grow'); }
+function setGrow(n, hour = 0) { S.prefs.grow = n; S.prefs.hour = hour; touch('_prefs'); fails = 0; rest = 0; if (n || hour) { toast('New essays will appear as you read.'); tend(); } status(); }
 function status() {
   const e = $('gs'); if (!e) return; const hr = S.prefs.hour, w = [...writing].map(x => x.l), halted = fails > (hr ? 12 : 3);
   e.textContent = [hr ? `${lastHour()} written in the last hour, ${W.spent(S.days.d)} today.` : S.prefs.grow ? `${W.spent(S.days.d)} written today.` : 'Nothing is being written.', w.length ? `Writing now: ${w.join('; ')}.` : '', note, hr && waiting() >= BRIM ? `Paused: ${BRIM.toLocaleString('en')} new ideas are waiting to be moved into the large library. Ask Claude to do it.` : '', halted ? 'It has stopped after repeated trouble. Choose a pace above to start again.' : ''].filter(Boolean).join(' ');
@@ -392,7 +433,7 @@ async function recheck(id, btn) {
   if (!ask) return; const p = by[id]; btn.disabled = true; btn.textContent = 'Checking…';
   try { const r = await ask(W.checkPrompt(p), { cache: false, ...(web ? { webSearch: true } : {}) }), k = { t: r.text.replace(/\s+/g, ' ').trim().slice(0, 900), at: Date.now() }; p.chk = k; const d = db.doc('ideas/' + id), s = await d.get(); if (s.exists) await d.set({ ...JSON.parse(JSON.stringify(s.data())), chk: k }); const e = btn.closest('article'); e.innerHTML = card(p, e.dataset.why).innerHTML; dress(e); e.querySelector('.made')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { btn.disabled = false; btn.textContent = 'Check it against the web'; toast(trouble(e)); }
 }
-function takeOut(id) { dialog(`<h3>Take it out?</h3><p>${esc(by[id].t)} will no longer be shown to anyone. You can bring it back from the editor’s desk in Profile.</p><div class="btns"><button class="btn" data-yes>Take it out</button><button class="btn" data-x>Leave it</button></div>`, async e => { if (!e.target.closest('[data-yes]')) return; try { await db.doc('hidden/' + id).set({ at: Date.now() }); $('dlg').close(); const c = cur; c?.nextElementSibling?.scrollIntoView(); setTimeout(() => { if (c?.dataset.id === id && c !== cur) { io.unobserve(c); c.remove(); } }, 700); toast('Taken out.'); } catch { toast('That could not be saved.'); } }); }
+function takeOut(id) { dialog(`<h3>Take it out?</h3><p>${esc(by[id].t)} will no longer be shown to anyone. You can bring it back from the editor’s desk in Settings.</p><div class="btns"><button class="btn" data-yes>Take it out</button><button class="btn" data-x>Leave it</button></div>`, async e => { if (!e.target.closest('[data-yes]')) return; try { await db.doc('hidden/' + id).set({ at: Date.now() }); $('dlg').close(); const c = cur; c?.nextElementSibling?.scrollIntoView(); setTimeout(() => { if (c?.dataset.id === id && c !== cur) { io.unobserve(c); c.remove(); } }, 700); toast('Taken out.'); } catch { toast('That could not be saved.'); } }); }
 
 // ---------- Explore ----------
 let disc = null;
@@ -402,7 +443,7 @@ function explore() {
   if (q) { if (LIB.b && !TITLES) titles().then(() => { if (tab === 'explore' && $('q').value.trim()) explore(); }, () => { }); const l = R.search(ALL().filter(p => !HID.has(p.id)), q, NAMES), u = encodeURIComponent(q); o.innerHTML = `<h3>${l.length ? `${l.length} in Noesis` : 'Not in Noesis yet'}</h3><div class="list">${l.slice(0, 30).map(p => row(p, p.hook || NAMES[p.d])).join('')}</div>${canWrite() && q.length > 2 ? `<button class="btn on" data-write="${esc(q)}" style="margin-top:18px">Write about “${esc(q)}”</button>` : ''}<h3>Look further</h3><div class="btns">${[['Wikipedia', 'https://en.wikipedia.org/w/index.php?search='], ['Stanford Encyclopedia', 'https://plato.stanford.edu/search/searcher.py?query='], ['Open Library', 'https://openlibrary.org/search?q='], ['Internet Archive', 'https://archive.org/search?query='], ['Project Gutenberg', 'https://www.gutenberg.org/ebooks/search/?query='], ['arXiv', 'https://arxiv.org/search/?searchtype=all&query=']].map(x => `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${x[1] + u}">${x[0]}</a>`).join('')}</div>`; return; }
   const K = Object.keys(D), sp = k => { const n = count(k); return `<button class="spine" data-d="${k}" aria-pressed="${disc === k}" aria-label="${NAMES[k]}, ${n} ideas" style="--c:${D[k][1]};--h:${74 + R.hash(k + 'z') % 26};--w:${8 + n / 2}"><span>${NAMES[k]}</span><span style="text-orientation:upright;writing-mode:horizontal-tb;margin:0">${n}</span></button>`; };
   const un = P.filter(p => !it0(p.id).s), pool = un.length ? un : P, a = pool[R.hash('c' + R.dayKey()) % pool.length], l = disc ? P.filter(p => p.d === disc).sort((x, y) => x.lv - y.lv) : [];
-  o.innerHTML = `<div class="shelf">${K.slice(0, 9).map(sp).join('')}</div><div class="shelf">${K.slice(9).map(sp).join('')}</div>` + (disc ? `<h3 id="dh">${NAMES[disc]}</h3><div class="list">${l.slice(0, 120).map(p => row(p)).join('')}</div>${count(disc) > Math.min(120, l.length) ? `<p class="sm">Showing ${Math.min(120, l.length)} of ${count(disc).toLocaleString('en')}. Search to find the rest.</p>` : ''}` : `<h3>Today’s curiosity</h3><div class="list">${row(a)}</div><h3>Books</h3><div class="list"><button class="row" data-f="book" style="--rc:#f1cb48"><b>${books().length} books to discover</b><span>What each one argues, how it came to be written, and what people have said against it. Listed by title.</span></button></div><h3>Trails to walk</h3><div class="list">${TRAILS.map((t, i) => `<button class="row" data-tr="${i}" style="--rc:${D[by[t[2][0]]?.d || 'phil'][1]}"><b>${esc(t[0])}</b><span>${esc(t[1])} ${t[2].length} stops.</span></button>`).join('')}</div><h3>By kind</h3><div class="chips">${Object.entries(F).map(([k, v]) => `<button data-f="${k}">${v}</button>`).join('')}</div><h3 id="fk"></h3><div class="list" id="fl"></div>`);
+  o.innerHTML = `<div class="shelf">${K.slice(0, 9).map(sp).join('')}</div><div class="shelf">${K.slice(9).map(sp).join('')}</div>` + (disc ? `<h3 id="dh">${NAMES[disc]}</h3><div class="list">${l.slice(0, 120).map(p => row(p)).join('')}</div>${count(disc) > Math.min(120, l.length) ? `<p class="sm">Showing ${Math.min(120, l.length)} of ${count(disc).toLocaleString('en')}. Search to find the rest.</p>` : ''}` : `<h3>Picked for today</h3><div class="list">${row(a)}</div><h3>Books</h3><div class="list"><button class="row" data-f="book" style="--rc:#f1cb48"><b>${books().length} books to discover</b><span>What each one argues, how it came to be written, and what people have said against it. Listed by title.</span></button></div><h3>Trails</h3><div class="list">${TRAILS.map((t, i) => `<button class="row" data-tr="${i}" style="--rc:${D[by[t[2][0]]?.d || 'phil'][1]}"><b>${esc(t[0])}</b><span>${esc(t[1])} ${t[2].length} stops.</span></button>`).join('')}</div><h3>By kind</h3><div class="chips">${Object.entries(F).map(([k, v]) => `<button data-f="${k}">${v}</button>`).join('')}</div><h3 id="fk"></h3><div class="list" id="fl"></div>`);
 }
 const it0 = id => S.items[id] || {};
 $('q').oninput = explore;
@@ -444,19 +485,20 @@ $('info').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 let gw = 0; const gro = new ResizeObserver(() => { const w = $('gm').clientWidth + $('gm').clientHeight; if (tab === 'holes' && w && Math.abs(w - gw) > 2) { gw = w; holes(); } }); gro.observe($('gm'));
 
 // ---------- Library ----------
-let lib = 'Saved'; const LT = ['Saved', 'Podcast', 'Collections', 'Notes', 'Books', 'Thinkers', 'History', 'Gaps', 'Mastered'];
+let lib = 'Saved'; const LT = ['Saved', 'Podcast', 'Collections', 'Notes', 'Books', 'Thinkers', 'History', 'Unfinished', 'Gaps', 'Mastered'];
 function library() {
   $('lt').innerHTML = LT.map(t => `<button role="tab" aria-selected="${t === lib}" data-t="${t}">${t}</button>`).join('');
-  const met = P.filter(p => it0(p.id).s), none = t => `<p class="empty">${t}</p>`, list = (l, f, t) => l.length ? `<div class="list">${l.map(p => row(p, f?.(p))).join('')}</div>` : none(t), date = n => new Date(n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const met = P.filter(p => it0(p.id).s), opened = P.filter(p => it0(p.id).o || it0(p.id).x).sort((a, b) => (it0(b.id).lt || it0(b.id).t) - (it0(a.id).lt || it0(a.id).t)), none = t => `<p class="empty">${t}</p>`, list = (l, f, t) => l.length ? `<div class="list">${l.map(p => row(p, f?.(p))).join('')}</div>` : none(t), date = n => new Date(n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const count = (ks) => { const m = new Map(); for (const [k, p] of ks) (m.get(k) || m.set(k, []).get(k)).push(p); return [...m].sort((a, b) => b[1].length - a[1].length); };
   $('lo').innerHTML = {
-    Saved: () => list(P.filter(p => it0(p.id).v).sort((a, b) => (it0(b.id).vt || 0) - (it0(a.id).vt || 0)), null, 'Nothing saved yet. Press Save under any idea in the feed and it will wait here.'),
+    Saved: () => list(P.filter(p => it0(p.id).v).sort((a, b) => (it0(b.id).vt || 0) - (it0(a.id).vt || 0)), null, 'Nothing saved. Press Save under an essay to keep it here.'),
     Podcast: podList,
-    Collections: () => S.prefs.cols.length ? S.prefs.cols.map((c, i) => `<h3>${esc(c)}</h3>${list(P.filter(p => (it0(p.id).c || []).includes(c)), null, 'Empty.')}<button class="sm" data-dc="${i}" style="text-decoration:underline;min-height:44px">Remove this collection</button>`).join('') : none('Group ideas in your own way. Open Go deeper on any idea and choose Add to a collection.'),
-    Notes: () => list(P.filter(p => it0(p.id).n), p => it0(p.id).n, 'Your notes on ideas gather here. There is a space for one under Go deeper.'),
+    Collections: () => S.prefs.cols.length ? S.prefs.cols.map((c, i) => `<h3>${esc(c)}</h3>${list(P.filter(p => (it0(p.id).c || []).includes(c)), null, 'Empty.')}<button class="sm" data-dc="${i}" style="text-decoration:underline;min-height:44px">Remove this collection</button>`).join('') : none('No collections. To start one, open an essay’s notes and choose Add to a collection.'),
+    Notes: () => list(P.filter(p => it0(p.id).n), p => it0(p.id).n, 'No notes. There is a space for one at the end of each essay’s notes.'),
     Books: () => { const l = count(met.flatMap(p => p.read.map(r => [r.join('|'), p]))); return l.length ? `<div class="list">${l.map(([k, ps]) => { const [a, t, y] = k.split('|'); return `<a class="row" style="--rc:${D[ps[0].d][1]};text-decoration:none" target="_blank" rel="noopener" href="${esc(olib(a, t))}"><b>${esc(t)}</b><span>${esc(a)}, ${esc(yr(+y))}. Met through ${esc(ps[0].t)}.</span></a>`; }).join('')}</div>` : none('Books recommended by the ideas you read will be listed here.'); },
     Thinkers: () => { const l = count(met.flatMap(p => p.who.map(w => [w, p]))); return l.length ? `<div class="list">${l.map(([w, ps]) => `<button class="row" data-n="w:${esc(w)}" style="--rc:${D[ps[0].d][1]}"><b>${esc(w)}</b><span>${esc(ps.map(p => p.t).join('; '))}</span></button>`).join('')}</div>` : none('The people behind the ideas you read will be listed here.'); },
-    History: () => list(met.sort((a, b) => it0(b.id).t - it0(a.id).t), p => `Last seen ${date(it0(p.id).t)}. ${it0(p.id).x ? 'Read through.' : 'Glanced at.'}`, 'What you read will be listed here.'),
+    History: () => list(opened, p => { const x = it0(p.id); return `${x.x ? `Finished ${date(doneAt(x))}` : howFar(x)}${x.on > 1 ? `, opened ${times(x.on)}` : ''}, ${spell(secs(x))}.`; }, 'Every essay you open will be listed here.'),
+    Unfinished: () => list(opened.filter(p => !it0(p.id).x), p => `${howFar(it0(p.id))}. Last opened ${date(it0(p.id).lt || it0(p.id).f || it0(p.id).t)}.`, 'No essays left half read.'),
     Gaps: () => list(R.gaps(P, S.items), p => p.q?.[0] || p.hook, 'No gaps recorded. A question you miss appears here until you recall it.'),
     Mastered: () => list(P.filter(p => (it0(p.id).b || 0) >= 1 && it0(p.id).r >= 2), p => `Recalled ${it0(p.id).r} times. Next check ${date(it0(p.id).u)}.`, 'An idea counts as mastered once you have answered its question again after a gap of at least a day. Scrolling past does not count.')
   }[lib]();
@@ -471,22 +513,78 @@ function force() { // settle the whole map once
 }
 function learned() {
   const T = R.taste(P, S.items, S.prefs), W = Object.entries(T.w).filter(x => x[1] > .04).sort((a, b) => b[1] - a[1]).slice(0, 14), up = Object.entries(T.d).filter(x => x[1] > .1).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => NAMES[x[0]]), dn = Object.entries(T.d).filter(x => x[1] < -.15).sort((a, b) => a[1] - b[1]).slice(0, 2).map(x => NAMES[x[0]]), f = Object.entries(T.f).filter(x => x[1] > .1).sort((a, b) => b[1] - a[1])[0], no = S.prefs.no || [];
-  if (T.n < 4) return '<p class="sm">Not much yet. Read, like or skip a few ideas and this will say what it makes of you, in plain words you can correct.</p>';
+  if (T.n < 4) return '<p class="sm">Nothing yet. This fills in after you have read or skipped a few.</p>';
   const and = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
-  return `<p class="sm">${up.length ? `You are drawn to ${and(up)}. ` : ''}${dn.length ? `Less so to ${and(dn)}. ` : ''}${f ? `Of the kinds of piece, you get most from ${{ rabbit: 'rabbit holes', book: 'books', contra: 'contrarian views', thought: 'thought experiments', psych: 'psychology', mystery: 'mysteries', debate: 'debates', paradox: 'paradoxes', whatif: 'what-ifs', master: 'short explanations' }[f[0]]}. ` : ''}It is choosing ideas around level ${R.target(P, S.items, S.prefs, T).toFixed(1)} of 4.</p>${W.length ? `<p class="sm" style="margin:10px 0 8px">Words that run through what you enjoy. Tap any that is wrong, and it will be ignored.</p><div class="chips">${W.map(w => `<button data-no="${esc(w[0])}">${esc(w[0])}</button>`).join('')}</div>` : ''}${no.length ? `<p class="sm" style="margin-top:10px">Ignoring ${esc(and(no))}. <button class="ln" data-k="unno">Undo</button></p>` : ''}`;
+  return `<p class="sm">${up.length ? `Mostly ${and(up)}. ` : ''}${dn.length ? `Not much ${and(dn)}. ` : ''}${f ? `You finish more ${{ rabbit: 'rabbit holes', book: 'books', contra: 'contrarian views', thought: 'thought experiments', psych: 'psychology', mystery: 'mysteries', debate: 'debates', paradox: 'paradoxes', whatif: 'what-ifs', master: 'short explanations' }[f[0]]}. ` : ''}It is picking essays around level ${R.target(P, S.items, S.prefs, T).toFixed(1)} of 4.</p>${W.length ? `<p class="sm" style="margin:10px 0 8px">Themes in what you like. Tap one to have it ignored.</p><div class="chips">${W.map(w => `<button data-no="${esc(w[0])}">${esc(w[0])}</button>`).join('')}</div>` : ''}${no.length ? `<p class="sm" style="margin-top:10px">Ignoring ${esc(and(no))}. <button class="ln" data-k="unno">Undo</button></p>` : ''}`;
 }
+let day = null, month = 0; // the day looked at, and how many months back
+function dayBook() { // day -> what was read: [idea, seconds or null, when, finished that day]
+  const m = new Map(), put = (k, r) => (m.get(k) || m.set(k, []).get(k)).push(r);
+  for (const [k, d] of Object.entries(S.days.d)) for (const [id, s, t] of d.l || []) if (by[id]) put(k, [by[id], s, t, it0(id).x && R.dayKey(doneAt(it0(id))) === k]);
+  for (const p of P) { const x = it0(p.id); if (!x.x) continue; const t = doneAt(x), k = R.dayKey(t); if (!m.get(k)?.some(r => r[0] === p)) put(k, [p, null, t, true]); }
+  for (const l of m.values()) l.sort((a, b) => a[2] - b[2]); return m;
+}
+function calendar(B) {
+  const n = new Date(), a = new Date(n.getFullYear(), n.getMonth() - month, 1), len = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate(), lead = (a.getDay() + 6) % 7, now = R.dayKey();
+  const cell = i => { const k = R.dayKey(new Date(a.getFullYear(), a.getMonth(), i, 12)), l = B.get(k) || [], f = l.filter(r => r[3]).length; return `<button data-day="${k}" ${k > now ? 'disabled' : ''} ${k === now ? 'class="now"' : ''} aria-pressed="${k === day}" aria-label="${dayOf(k).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, ${f} finished"><span>${i}</span><i>${l.slice(0, 12).map(r => `<u style="--b:${D[r[0].d][1]}" ${r[3] ? '' : 'class="part"'}></u>`).join('')}</i></button>`; };
+  return `<div class="mon"><button data-mon="1" aria-label="Previous month">←</button><h3>${a.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3><button data-mon="-1" aria-label="Next month" ${month ? '' : 'disabled'}>→</button></div>
+  <div class="cal">${[1, 2, 3, 4, 5, 6, 7].map(i => `<b>${new Date(2024, 0, i).toLocaleDateString(undefined, { weekday: 'narrow' })}</b>`).join('')}${'<s></s>'.repeat(lead)}${Array.from({ length: len }, (_, i) => cell(i + 1)).join('')}</div>`;
+}
+const howFar = x => !x.pc ? 'Opened' : x.pc >= .9 ? 'Reached the end' : `${Math.max(5, Math.round(x.pc * 20) * 5)}% read`;
 function profile() {
-  const pr = S.prefs, W = R.week(S.days.d), w = W.map(x => x[1]), sum = k => w.reduce((s, d) => s + (d[k] || 0), 0), M = R.mastery(P, S.items), dueN = R.due(P, S.items).length, read = P.filter(p => it0(p.id).x).length, kept = Object.values(M).reduce((s, m) => s + m.kept, 0), act = w.filter(d => d.r || d.q).length, mx = Math.max(1, ...w.map(d => d.r || 0));
-  const ds = P.filter(p => it0(p.id).f > Date.now() - 7 * R.DAY).map(p => p.d), top = Object.entries(ds.reduce((o, d) => (o[d] = (o[d] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]), cold = Object.keys(D).filter(k => !M[k]?.met && !pr.mute.includes(k));
-  $('po').innerHTML = `<h2>Profile</h2><div class="nums"><div><b>${read}</b><span>ideas read through</span></div><div><b>${kept}</b><span>recalled after a gap</span></div><div><b>${dueN}</b><span>${dueN === 1 ? 'question' : 'questions'} ready for review</span></div><div><b>${act}</b><span>days with learning in the last 7</span></div></div>
-  ${dueN ? '<button class="btn on" data-k="rev">Review now</button>' : ''}
-  <h3>Your last seven days</h3><div class="wk">${W.map(([k, d]) => { const [y, m, q] = k.split('-'); return `<div>${d.r || ''}<i style="height:${(d.r || 0) / mx * 78}px"></i>${new Date(y, m - 1, q).toLocaleDateString(undefined, { weekday: 'short' })}</div>`; }).join('')}</div>
-  <p class="sm" style="margin-top:10px">${sum('r') || sum('q') ? `You read ${sum('r')} ${sum('r') === 1 ? 'idea' : 'ideas'} through and answered ${sum('c')} of ${sum('q')} questions correctly, in about ${Math.max(1, Math.round(sum('s') / 60))} ${Math.round(sum('s') / 60) > 1 ? 'minutes' : 'minute'}. ${top.length ? `Most of it was ${NAMES[top[0][0]]}. ` : ''}${cold.length ? `You have not opened ${NAMES[cold[R.dayKey().slice(-1) % cold.length]]} yet.` : ''}` : 'Your weekly report fills in as you read. Days off cost you nothing here: there is no streak to lose.'}</p>
-  <h3>Your map</h3><p class="sm">${P.length > 420 ? 'What you have read and its surroundings.' : 'Every idea and its connections.'} Filled ones you have read. Tap any to go down that hole.</p><svg id="map" role="group" aria-label="Map of all ideas"></svg>
-  <h3>What you have kept</h3><p class="sm">Colour is what you have read through. Black is what you recalled again after a gap.</p>${Object.keys(D).map(k => { const m = { met: 0, kept: 0, ...M[k], n: count(k) || 1 }; return `<div class="bar" style="--bc:${D[k][1]}"><span>${NAMES[k]}</span><div><i style="width:${m.met / m.n * 100}%"></i><i style="width:${m.kept / m.n * 100}%"></i></div><span>${m.met} of ${m.n}</span></div>`; }).join('')}
-  <h3>What the feed has learned</h3>${learned()}
+  day ||= R.dayKey(); const pr = S.prefs, now = Date.now(), M = R.mastery(P, S.items), dueN = R.due(P, S.items).length, B = dayBook(), done = P.filter(p => it0(p.id).x), any = P.filter(p => it0(p.id).o || it0(p.id).x), time = any.reduce((s, p) => s + secs(it0(p.id)), 0), first = Math.min(now, ...any.map(p => it0(p.id).f || now));
+  const from = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return +d; }, inDays = (a, b) => done.filter(p => doneAt(it0(p.id)) >= from(a) && doneAt(it0(p.id)) < from(b)).length, wk = inDays(6, -1), before = inDays(13, 6);
+  const half = any.filter(p => { const x = it0(p.id); return !x.x && !x.ur && x.o; }).sort((a, b) => (it0(b.id).lt || 0) - (it0(a.id).lt || 0)), today = B.get(day) || [], ans = P.reduce((o, p) => { const x = it0(p.id); o[0] += x.r || 0; o[1] += (x.r || 0) + (x.w || 0); return o; }, [0, 0]), kept = Object.values(M).reduce((s, m) => s + m.kept, 0);
+  const met = Object.keys(D).filter(k => M[k]?.met).sort((a, b) => M[b].met - M[a].met), top = M[met[0]]?.met || 1, cold = Object.keys(D).filter(k => !M[k]?.met && !pr.mute.includes(k)).map(k => NAMES[k]);
+  $('po').innerHTML = `<h2>Your reading</h2>
+  <p class="lead">${any.length ? `${done.length ? plural(done.length, 'essay') + ' finished' : 'Nothing finished yet,'} and ${spell(time)} of reading since ${new Date(first).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : 'Nothing yet. Open an essay and read to the end, and it will be entered here under today’s date.'}</p>
+  ${any.length ? `<p>${wk ? `${wk} in the last seven days` : 'None in the last seven days'}${before || wk ? `, ${before || 'none'} in the seven before` : ''}.</p>` : ''}
+  <div class="aim">${pr.aim ? `<p>${wk} of the ${pr.aim} you aim for in a week.</p><div class="bar1"><i style="width:${Math.min(100, wk / pr.aim * 100)}%"></i></div>` : ''}<p class="chips"><span>${pr.aim ? 'Change it to' : 'Set a weekly aim:'}</span>${[3, 7, 14, 30].filter(n => n !== pr.aim).map(n => `<button data-aim="${n}">${n}</button>`).join('')}${pr.aim ? '<button data-aim="0">no aim</button>' : ''}</p></div>
+  ${half.length ? `<h3>Unfinished</h3><div class="list">${half.slice(0, 6).map(p => { const x = it0(p.id); return row(p, `${howFar(x)}. Last opened ${when(x.lt || x.f || x.t)}.`); }).join('')}</div>${half.length > 6 ? '<button class="ln" data-all="Unfinished" style="min-height:44px">See all ' + half.length + '</button>' : ''}` : ''}
+  ${calendar(B)}
+  <h4>${day === R.dayKey() ? 'Today' : dayOf(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</h4>
+  ${today.length ? `<div class="log">${today.map(([p, s, t, f]) => `<button data-id="${p.id}"><time>${new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time><span><b>${esc(p.t)}</b><br>${NAMES[p.d]}. ${f ? 'Finished' : it0(p.id).x ? 'Read again' : howFar(it0(p.id))}${s === null ? '' : `, ${spell(s)}`}.</span></button>`).join('')}</div>` : '<p class="sm">Nothing read.</p>'}
+  <p class="btns" style="margin-top:14px">${any.length ? `<button class="ln" data-all="History">Everything you have opened</button><button class="ln" data-k="copy">Copy as a table</button>` : ''}</p>
+  <h3>By subject</h3>${met.length ? met.map(k => `<div class="bar" style="--bc:${D[k][1]}"><span>${NAMES[k]}</span><div><i style="width:${M[k].met / top * 100}%"></i></div><span>${M[k].met} of ${count(k)}</span></div>`).join('') + (cold.length ? `<p class="sm" style="margin-top:10px">None finished in ${esc(cold.length > 1 ? cold.slice(0, -1).join(', ') + ' or ' + cold.at(-1) : cold[0])}.</p>` : '') : '<p class="sm">Subjects are listed here once you have finished something in them.</p>'}
+  <h3>Questions</h3><p class="sm">${ans[1] ? `${ans[0]} right out of ${plural(ans[1], 'answer')}. ${kept ? `${plural(kept, 'essay')} remembered after a gap of a day or more. ` : ''}${dueN ? `${dueN} due again now.` : 'None due today.'}` : 'Each essay has a question, under Notes, sources and a question. Your answers are counted here.'}</p>${dueN ? '<button class="btn on" data-k="rev" style="margin-top:10px">Answer them</button>' : ''}
+  <h3>The map</h3><p class="sm">Filled circles are essays you have finished, and lines join related ones. Tap a circle to see what it connects to.</p><svg id="map" role="group" aria-label="Map of ideas"></svg>`;
+  const { X, E, Q } = force(), xs = X.map(p => p[0]), ys = X.map(p => p[1]), x0 = Math.min(...xs) - 12, y0 = Math.min(...ys) - 12, vw = Math.max(...xs) - x0 + 12, vh = Math.max(...ys) - y0 + 12; $('map').setAttribute('viewBox', `${x0} ${y0} ${vw} ${vh}`);
+  $('map').innerHTML = E.map(([a, b]) => `<path d="M${X[a]}L${X[b]}" stroke="currentColor" opacity=".4" stroke-width="1"/>`).join('') + Q.map((p, i) => `<circle cx="${X[i][0]}" cy="${X[i][1]}" r="${it0(p.id).x ? 9 : 7}" data-n="${p.id}" tabindex="0" role="button" style="stroke:${D[p.d][1]};stroke-width:3;fill:${it0(p.id).x ? `${D[p.d][1]}` : 'var(--bg)'}"><title>${esc(p.t)}</title></circle>`).join('');
+}
+async function copyRecord() { // tab-separated, so it pastes into a spreadsheet as columns
+  const c = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').replace(/^[=+@-]/, "'$&"), d = t => t ? R.dayKey(t) : '';
+  const L = P.filter(p => it0(p.id).o || it0(p.id).x).sort((a, b) => (it0(a.id).f || 0) - (it0(b.id).f || 0)).map(p => { const x = it0(p.id); return [p.t, NAMES[p.d], d(x.f), d(doneAt(x)), x.x ? 100 : Math.round((x.pc || 0) * 100), Math.round(secs(x) / 6) / 10, x.on || 1, x.l === 1 ? 'yes' : '', x.v ? 'yes' : '', x.n].map(c).join('\t'); });
+  try { await navigator.clipboard.writeText(['Essay\tSubject\tFirst opened\tFinished\tPer cent read\tMinutes\tTimes opened\tLiked\tSaved\tNote', ...L].join('\n')); toast('Copied. Paste it into any spreadsheet.'); } catch { toast('Copying was blocked by the browser.'); }
+}
+
+// ---------- Guide and tour ----------
+const TOUR = [
+  ['feed', 'feed', 'This is the feed. Swipe up for another essay. Tap the words to open one, or double-tap the picture to like it.'],
+  ['feed', 'acts', 'Like and Less change what comes next. Save keeps an essay in your library. Follow shows what it is connected to.'],
+  ['explore', 'explore', 'Explore has the search box and all eighteen subjects. Tap a spine to open its shelf.'],
+  ['holes', 'holes', 'Rabbit holes is a map. Tap any name to move to it, and read whatever you land on.'],
+  ['library', 'lt', 'Your library holds saved essays, notes, collections, and the books and people you have come across.'],
+  ['profile', 'profile', 'Reading is your record: what you finished, on which day, for how long, and what you left half read.'],
+  ['profile', 'top', 'The guide explains the rest, and you can take this tour again from there. Settings has your level and subjects.']
+];
+let leg = -1;
+function tour(i) {
+  document.querySelectorAll('.lit').forEach(e => e.classList.remove('lit')); const b = $('tour'); leg = i;
+  if (i < 0 || i >= TOUR.length) { leg = -1; b.hidden = true; S.prefs.toured = 1; touch('_prefs'); if (i >= 0) show('feed'); return; }
+  const [t, el, s] = TOUR[i]; if (tab !== t) show(t); $(t).scrollTop = t === 'feed' ? $(t).scrollTop : 0; if (el !== t) $(el).classList.add('lit'); b.hidden = false; b.classList.toggle('up', el === 'acts');
+  b.innerHTML = `<p>${s}</p><div class="btns"><button class="btn" data-l="${i + 1}">${i === TOUR.length - 1 ? 'Start reading' : 'Next'}</button>${i ? `<button class="ln" data-l="${i - 1}">Back</button>` : ''}${i < TOUR.length - 1 ? '<button class="ln" data-l="-1">Stop</button>' : ''}<span>${i + 1} of ${TOUR.length}</span></div>`;
+}
+function welcome() { const b = $('tour'); b.hidden = false; b.classList.add('up'); b.innerHTML = '<p>Swipe up for another essay, tap the words to read. Is this your first time here?</p><div class="btns"><button class="btn" data-l="0">Show me around</button><button class="ln" data-l="-1">I’ll find my way</button></div>'; }
+$('tour').onclick = e => { const b = e.target.closest('[data-l]'); if (b) tour(+b.dataset.l); };
+$('guide').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.to) $(b.dataset.to).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); if (b.dataset.v) show(b.dataset.v); if ('tour' in b.dataset) tour(0); };
+$('top').onclick = e => { const v = e.target.closest('button')?.dataset.v; if (v) { if (leg >= 0) tour(-1); show(tab === v ? 'feed' : v); } };
+
+function settings() {
+  const pr = S.prefs;
+  $('so').innerHTML = `<h2>Settings</h2>
+  <h3>What the feed goes by</h3>${learned()}
   <h3>Your level</h3><div class="lv" role="radiogroup" aria-label="Level">${LV.map((l, i) => `<button role="radio" aria-checked="${pr.lv === i + 1}" data-lv="${i + 1}"><b>${l[0]}</b><span class="sm">${l[1]}</span></button>`).join('')}</div>
-  <h3>What the feed shows you</h3><p class="sm">It learns from which covers you open, how fully you read, what you like, save, look into or dismiss, and which questions you miss. The last hour counts most, and older interests fade over weeks. Reading longer than an idea needs counts for nothing. Every seventh idea is a counterpoint whatever you do.</p>
+  <h3>How it chooses</h3><p class="sm">It learns from which covers you open, how fully you read, what you like, save, look into or dismiss, and which questions you miss. The last hour counts most, and older interests fade over weeks. Lingering on an essay does not count. Every seventh is a debate or a contrary view.</p>
   <label class="ctl" for="bal" style="max-width:480px;margin:10px 0"><span>Familiar</span><span>Surprising</span><input type="range" id="bal" min="0" max="100" step="20" value="${pr.bal}"></label><p class="sm" id="balt"></p>
   <p class="sm" style="margin:14px 0 8px">Tap a discipline to leave it out.</p><div class="chips">${Object.keys(D).map(k => `<button data-mu="${k}" aria-pressed="${!pr.mute.includes(k)}">${NAMES[k]}</button>`).join('')}</div>
   ${canWrite() ? `<h3>Growing the library</h3><p class="sm">${total().toLocaleString('en')} ideas so far, ${P.filter(p => p.gen).length.toLocaleString('en')} of them written here. How many may Claude add? A daily number is written one at a time while For you is open. The hourly pace writes several at once on any tab, for as long as Noesis is on screen, and uses your Claude allowance quickly.</p><div class="btns" style="margin:10px 0">${[0, 5, 10, 25, 50, 100].map(n => `<button class="btn ${!pr.hour && (pr.grow || 0) === n ? 'on' : ''}" data-gr="${n}">${n ? n + ' a day' : 'None'}</button>`).join('')}${[100, 500].map(n => `<button class="btn ${pr.hour === n ? 'on' : ''}" data-hr="${n}">${n} an hour</button>`).join('')}</div><p class="sm" id="gs" aria-live="polite"></p>` : ''}
@@ -496,19 +594,18 @@ function profile() {
   <h3>Your data</h3><p class="sm" id="sync">${SYNC[sync]}</p><button class="btn" data-k="wipe" style="margin-top:10px">Erase my history</button>
   <h3>How Noesis is made</h3><p class="sm">The ${BASE.length} founding posts were written by Claude, an AI, as original summaries. The source links were checked in December 2026, and a sample of the facts was compared with encyclopedia entries, but the text has not been reviewed by a human specialist. Use the sources, and report anything wrong. A later batch was written by Claude and compared with the encyclopedia page each idea cites, but not reviewed by a specialist either. A hundred book pieces added on 29 December 2026 were written by Claude from general knowledge, and only a small sample was checked against sources. Each one says so. About four hundred more entries say that some of their facts were compared with the encyclopedia page: for those, every link was opened and the dates were checked by computer against it. Ideas marked as written by Claude on a given date were written from web sources, have had no review at all, and say so. The paintings are in the public domain, from Wikimedia Commons. The free books are links to Project Gutenberg, which checks copyright for the United States; elsewhere, check that the book is free where you live. Labels such as Established or Contested describe the state of the debate, and you can tap them on any idea.</p>${window.noesis?.email || window.noesis?.privacy ? `<p class="sm" style="margin-top:10px">${[window.noesis.privacy && ext(window.noesis.privacy, 'Privacy policy'), window.noesis.email && `<a href="mailto:${esc(window.noesis.email)}">${esc(window.noesis.email)}</a>`].filter(Boolean).join('. ')}</p>` : ''}
   <div id="desk"></div>`;
-  const bt = () => $('balt').textContent = `About one idea in ${R.surpriseEvery(+$('bal').value)} comes from a field you rarely read.`; bt(); $('bal').oninput = e => { pr.bal = +e.target.value; touch('_prefs'); bt(); };
-  const { X, E, Q } = force(), xs = X.map(p => p[0]), ys = X.map(p => p[1]), x0 = Math.min(...xs) - 12, y0 = Math.min(...ys) - 12, vw = Math.max(...xs) - x0 + 12, vh = Math.max(...ys) - y0 + 12; $('map').setAttribute('viewBox', `${x0} ${y0} ${vw} ${vh}`);
-  $('map').innerHTML = E.map(([a, b]) => `<path d="M${X[a]}L${X[b]}" stroke="currentColor" opacity=".4" stroke-width="1"/>`).join('') + Q.map((p, i) => `<circle cx="${X[i][0]}" cy="${X[i][1]}" r="${it0(p.id).x ? 9 : 7}" data-n="${p.id}" tabindex="0" role="button" style="stroke:${D[p.d][1]};stroke-width:3;fill:${it0(p.id).x ? `${D[p.d][1]}` : 'var(--bg)'}"><title>${esc(p.t)}</title></circle>`).join('');
+  const bt = () => $('balt').textContent = `About one essay in ${R.surpriseEvery(+$('bal').value)} comes from a field you rarely read.`; bt(); $('bal').oninput = e => { pr.bal = +e.target.value; touch('_prefs'); bt(); };
   if (editor) desk(); status();
 }
-$('profile').onclick = async e => { const n = e.target.closest('#map [data-n]'); if (n) { walk = [n.dataset.n]; return show('holes'); } const b = e.target.closest('button'); if (!b) return; const d = b.dataset, pr = S.prefs, y = $('profile').scrollTop, again = () => { profile(); $('profile').scrollTop = y; };
+$('profile').onclick = $('settings').onclick = async e => { const n = e.target.closest('#map [data-n]'); if (n) { walk = [n.dataset.n]; return show('holes'); } const b = e.target.closest('button'); if (!b) return; const d = b.dataset, pr = S.prefs, y = $(tab).scrollTop, again = () => { tab === 'settings' ? settings() : profile(); $(tab).scrollTop = y; };
+  if (d.id) return goTo(d.id); if (d.day) { day = d.day; again(); } if (d.mon) { month = Math.max(0, month + +d.mon); again(); } if (d.aim) { pr.aim = +d.aim; touch('_prefs'); again(); } if (d.all) { lib = d.all; show('library'); $('lt').querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } if (d.k === 'copy') copyRecord();
   if (d.rem !== undefined) { let ok = false; try { ok = await window.noesis.remind(d.rem === '' ? null : +d.rem); } catch { } again(); toast(!ok ? 'Notifications are off for Noesis. Turn them on in your phone’s settings.' : d.rem === '' ? 'No more reminders.' : 'Set. An idea will arrive each day.'); }
   if (d.gr !== undefined) { setGrow(+d.gr); again(); } if (d.hr) { setGrow(pr.grow || 0, +d.hr); again(); }
   if (d.no) { pr.no = [...(pr.no || []), d.no]; touch('_prefs'); again(); stale = true; } if (d.k === 'unno') { pr.no = []; touch('_prefs'); again(); stale = true; }
   if (d.lv) { pr.lv = +d.lv; touch('_prefs'); again(); stale = true; } if (d.mu) { pr.mute = pr.mute.includes(d.mu) ? pr.mute.filter(x => x !== d.mu) : [...pr.mute, d.mu]; touch('_prefs'); again(); stale = true; } if (d.m) { pr.mode = d.m; touch('_prefs'); mode(); again(); }
   if (d.k === 'inst') { await window.noesis.installNow(); again(); }
   if (d.k === 'rev') { const l = R.due(P, S.items).slice(0, 10); await Promise.allSettled(l.map(p => ensure(p.id))); show('feed'); const nx = cur?.nextSibling || null, made = l.filter(p => !p.lite).map(p => { reviews.add(p.id); return mount(reviewCard(p), nx); }); made[0]?.scrollIntoView(); }
-  if (d.k === 'wipe') dialog('<h3>Erase your history?</h3><p>This removes your reading history, saves, notes, collections and quiz results, on this device. It cannot be undone.</p><div class="btns"><button class="btn" data-yes>Erase everything</button><button class="btn" data-x>Keep it</button></div>', async e => { if (!e.target.closest('[data-yes]')) return; const ks = Object.keys(S.items); S.items = {}; S.days = { t: Date.now(), d: {} }; S.prefs.cols = []; dirty.clear(); touch('_days'); touch('_prefs'); local(); $('dlg').close(); let bad = 0; if (col) for (const k of ks) try { await col.doc(k).delete(); } catch { bad++; } profile(); reset(); toast(bad ? 'Erased here. Some saved copies could not be reached; try again later.' : 'Your history is gone.'); });
+  if (d.k === 'wipe') dialog('<h3>Erase your history?</h3><p>This removes your reading history, saves, notes, collections and quiz results, on this device. It cannot be undone.</p><div class="btns"><button class="btn" data-yes>Erase everything</button><button class="btn" data-x>Keep it</button></div>', async e => { if (!e.target.closest('[data-yes]')) return; const ks = Object.keys(S.items); S.items = {}; S.days = { t: Date.now(), d: {} }; S.prefs.cols = []; dirty.clear(); touch('_days'); touch('_prefs'); local(); $('dlg').close(); let bad = 0; if (col) for (const k of ks) try { await col.doc(k).delete(); } catch { bad++; } day = null; try { await FR.wiped(); } catch { bad++; } settings(); reset(); toast(bad ? 'Erased here. Some saved copies could not be reached; try again later.' : 'Erased.'); });
 };
 function mode() { const m = S.prefs.mode; m === 'auto' ? document.documentElement.removeAttribute('data-mode') : document.documentElement.setAttribute('data-mode', m); }
 
@@ -530,33 +627,33 @@ async function desk() {
 }
 
 // ---------- Navigation and start ----------
-let tab = 'feed', stale = false; const TABS = [['feed', 'For you'], ['explore', 'Explore'], ['holes', 'Rabbit holes'], ['library', 'Library'], ['profile', 'Profile']];
+let tab = 'feed', stale = false; const TABS = [['feed', 'For you'], ['explore', 'Explore'], ['holes', 'Rabbit holes'], ['library', 'Library'], ['profile', 'Reading']];
 function show(t) {
-  if (t !== tab) { leave(); $('toast').hidden = true; } const was = tab; tab = t; for (const [k] of TABS) $(k).hidden = k !== t; $('nav').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" ${k === t ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  if (t === 'explore') explore(); if (t === 'holes') holes(); if (t === 'library') library(); if (t === 'profile') profile(); if (t === 'library' || t === 'profile') mine(400).then(ch => { if (ch && tab === t && !$('ef')?.contains(document.activeElement)) t === 'library' ? library() : profile(); });
-  if (t === 'feed' && was !== 'feed') { if (stale) { stale = false; const y = cur?.dataset.id; reset(y); } else { cur?.scrollIntoView(); enter(cur); } } paint();
+  if (t !== tab) { leave(); $('toast').hidden = true; } const was = tab; tab = t; for (const k of [...TABS.map(x => x[0]), 'guide', 'settings', 'friends']) $(k).hidden = k !== t; for (const b of $('top').children) b.toggleAttribute('aria-current', b.dataset.v === t); $('nav').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" ${k === t ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+  if (t === 'explore') explore(); if (t === 'holes') holes(); if (t === 'library') library(); if (t === 'profile') profile(); if (t === 'settings') settings(); if (t === 'friends') FR.opened(); if (t === 'guide') $('gsync').textContent = SYNC[sync]; if (t === 'library' || t === 'profile') mine(400).then(ch => { if (ch && tab === t && !$('ef')?.contains(document.activeElement)) t === 'library' ? library() : profile(); });
+  if (t === 'feed' && was !== 'feed') { if (stale) { stale = false; const y = cur?.dataset.id; reset(y); } else { cur?.scrollIntoView(); enter(cur); } } paint(); mark();
 }
-$('nav').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (!t) return; if (t === 'feed' && tab === 'feed') { cur?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); } show(t); };
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && cur?.dataset.id !== h && (by[h] || LIB.b)) goTo(h); });
+$('nav').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (!t) return; if (leg >= 0) tour(-1); if (t === 'feed' && tab === 'feed') { cur?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); } show(t); };
+addEventListener('hashchange', () => { if (FR.arrive()) return show('friends'); const h = location.hash.slice(1); if (h && cur?.dataset.id !== h && (by[h] || LIB.b)) goTo(h); });
 
 mode();
-try { [BASE, SHELF] = await Promise.all([fetch('posts.json').then(r => r.json()), fetch('books.json').then(r => r.ok ? r.json() : SHELF).catch(() => SHELF)]); rebuild(); $('boot')?.remove(); fetch('topics.json').then(r => r.json()).then(t => { TOPICS = t; }).catch(() => { }); const h = location.hash.slice(1); const far = h && !by[h]; const fresh = !Object.keys(S.items).length; reset(h); show('feed'); if (fresh && !h) toast('Swipe up for the next idea. Tap the words to read. Double-tap the picture to like it.'), $('toast').className = 'top'; openLib().then(() => { if (far && LIB.b) goTo(h); }); }
+try { [BASE, SHELF] = await Promise.all([fetch('posts.json').then(r => r.json()), fetch('books.json').then(r => r.ok ? r.json() : SHELF).catch(() => SHELF)]); rebuild(); $('boot')?.remove(); fetch('topics.json').then(r => r.json()).then(t => { TOPICS = t; }).catch(() => { }); const h = location.hash.slice(1); const far = h && !by[h]; const fresh = !Object.keys(S.items).length; reset(h); show('feed'); $('tf').hidden = $('g-fr').hidden = !FR.ready; FR.init({ $, esc, R, NAMES, row, toast, dialog, it0, doneAt, goTo, S: () => S, by: () => by, redo: () => feed.querySelectorAll('[data-rec]').forEach(e => e.innerHTML = recLine(e.dataset.rec)), site: () => window.noesis?.link?.('').replace(/#$/, '') || location.origin + location.pathname }); if (arrived) show('friends'); else if (fresh && !h && !S.prefs.toured) welcome(); openLib().then(() => { if (far && LIB.b) goTo(h); }); }
 catch (e) { $('boot').textContent = 'The library could not be opened. Reload the page to try again.'; console.error(e); }
 
 (async () => {
   if (!window.claude?.use) return;
   claude.use('tts').then(t => { if (t) { voice = t; paint(); } }).catch(() => { });
   const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]).catch(() => []); if (!d) return; db = d; uidv = await u?.id() ?? null; editor = await u?.canEdit() ?? false;
-  const extra = () => { rebuild(); layout = null; if (tab === 'profile' && editor && !$('ef')?.contains(document.activeElement)) profile(); if (tab === 'explore') explore(); };
+  const extra = () => { rebuild(); layout = null; if (tab === 'settings' && editor && !$('ef')?.contains(document.activeElement)) settings(); if (tab === 'explore') explore(); };
   db.collection('hidden').onSnapshot(s => { HID = new Set(s.docs.map(x => x.id)); extra(); }, () => { });
   db.collection('posts').onSnapshot(s => { EXTRA = s.docs.flatMap(x => { try { const p = JSON.parse(x.data().j); return D[p.d] && F[p.f] && ST[p.st] && Array.isArray(p.src) && Array.isArray(p.rel) && Array.isArray(p.read) && Array.isArray(p.who) && p.q?.[1]?.length > 1 ? [{ ...p, id: x.id }] : []; } catch { return []; } }); extra(); }, () => { });
   db.collection('index').onSnapshot(s => { SHARDS = new Map(s.docs.map(x => { try { return [x.id, JSON.parse(x.data().j).filter(p => D[p.d] && F[p.f] && Array.isArray(p.rel)).map(wrapLite)]; } catch { return [x.id, []]; } })); extra(); }, () => { });
-  claude.use('sample').then(async a => { if (!a) return; ask = a; try { web = !!(await a.limits())?.webSearch; } catch { } if (tab === 'profile') profile(); if (tab === 'explore') explore(); tend(); }).catch(() => { });
+  claude.use('sample').then(async a => { if (!a) return; ask = a; try { web = !!(await a.limits())?.webSearch; } catch { } if (tab === 'settings') settings(); if (tab === 'explore') explore(); tend(); }).catch(() => { });
   if (!uidv) return; const c = db.collection('data/users/' + uidv); let first = true;
   c.onSnapshot(s => {
     const seen = new Map(s.docs.map(x => [x.id, x.data()])); let ch = false;
     for (const [k, v] of seen) { const l = docOf(k); if (dirty.has(k) || busy.has(k) || (l?.t || 0) >= (v.t || 0)) continue; const o = JSON.parse(JSON.stringify(v)); ch = true; if (k === '_prefs') S.prefs = { ...S.prefs, ...o }; else if (k === '_days') { for (const [q, a] of Object.entries(S.days.d)) if (!o.d[q]) o.d[q] = a; S.days = o; } else S.items[k] = o; }
     if (!s.metadata.fromCache && first) { first = false; col = c; ready = true; setSync('synced'); for (const k of ['_prefs', '_days', ...Object.keys(S.items)]) if ((docOf(k)?.t || 0) > (seen.get(k)?.t || 0)) dirty.add(k); flush(); setTimeout(tend, 500); }
-    if (ch) { mode(); local(); paint(); if (tab === 'library') library(); if (tab === 'profile' && !$('ef')?.contains(document.activeElement)) profile(); }
+    if (ch) { mode(); local(); paint(); if (tab === 'library') library(); if (tab === 'profile') profile(); if (tab === 'settings' && !$('ef')?.contains(document.activeElement)) settings(); }
   }, () => setSync('refused'));
 })();

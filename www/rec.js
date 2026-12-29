@@ -70,19 +70,19 @@ export function next(posts, items, prefs, recent, slot, names, rnd = Math.random
   const pick = (list, f) => list.map(p => [f(p) + rnd() * .35, p]).sort((x, y) => y[0] - x[0])[0]?.[1];
   const varied = l => { const v = l.filter(p => !last.includes(p.d)); return v.length ? v : l; };
   if (slot % 7 === 6) { // argues, on ground the reader cares about
-    const p = pick(varied(pool.filter(p => p.f === 'debate' || p.f === 'contra')), p => near(p) + fit(p) * 1.5); if (p) return { id: p.id, k: '', why: 'A counterpoint. Every so often you get an argument with two sides, whatever you usually read.' };
+    const p = pick(varied(pool.filter(p => p.f === 'debate' || p.f === 'contra')), p => near(p) + fit(p) * 1.5); if (p) return { id: p.id, k: '', why: 'For the other side of an argument.' };
   }
   const every = surpriseEvery(prefs.bal ?? 50, T.detour);
-  if (slot % every === every - 1) { const min = Math.min(...pool.map(p => seen[p.d] || 0)), p = pick(varied(pool.filter(p => (seen[p.d] || 0) === min)), near); if (p) return { id: p.id, k: 'd', why: `A detour. You have read ${min ? 'little' : 'nothing'} in ${names[p.d]} yet.` }; }
+  if (slot % every === every - 1) { const min = Math.min(...pool.map(p => seen[p.d] || 0)), p = pick(varied(pool.filter(p => (seen[p.d] || 0) === min)), near); if (p) return { id: p.id, k: 'd', why: `You have read ${min ? 'little' : 'nothing'} in ${names[p.d]} so far.` }; }
   const wrong = new Set(posts.filter(q => (items[q.id] || {}).w > ((items[q.id] || {}).r || 0)).map(q => q.d)), liked = T.liked.slice(0, 12).map(x => x[1]);
   let best = null, bs = -1e9;
   for (const p of varied(pool)) {
     const link = liked.find(q => g.get(q).has(p.id)), th = fit(p), who = (p.who || []).find(h => T.who[h] > .5);
     const s = th * 3.2 * T.strength + Math.tanh(T.d[p.d] || 0) * .8 + Math.tanh(T.f[p.f] || 0) * .45 + (link ? .45 : 0) + (who ? .35 : 0) + (wrong.has(p.d) ? .2 : 0) + near(p) + (p.gen && now - p.gen < 3 * DAY ? .4 : 0) + rnd() * .4;
-    if (s > bs) { bs = s; let why = 'Close to the level you chose.';
-      if (link) why = `Because you enjoyed ${by[link].t}. ${g.get(link).get(p.id)}.`; else if (who) why = `You have enjoyed ${who} before.`;
-      else if (liked.length && th > .08) { const n = liked.map(q => [cosine(m.vec.get(q), m.vec.get(p.id)), q]).sort((a, b) => b[0] - a[0])[0]; why = n[0] > .05 ? `It shares ground with ${by[n[1]].t}, which you enjoyed.` : `You have been enjoying ${names[p.d]}.`; }
-      else if ((T.d[p.d] || 0) > .25) why = `You have been enjoying ${names[p.d]}.`; else if (p.gen && now - p.gen < 3 * DAY) why = 'New in the library.'; else if (wrong.has(p.d)) why = `A question in ${names[p.d]} caught you out, so here is more on it.`;
+    if (s > bs) { bs = s; let why = 'It is about the level you chose.';
+      if (link) why = `You liked ${by[link].t}. ${g.get(link).get(p.id)}.`; else if (who) why = `More on ${who}.`;
+      else if (liked.length && th > .08) { const n = liked.map(q => [cosine(m.vec.get(q), m.vec.get(p.id)), q]).sort((a, b) => b[0] - a[0])[0]; why = n[0] > .05 ? `Close to ${by[n[1]].t}, which you liked.` : `You have been reading ${names[p.d]}.`; }
+      else if ((T.d[p.d] || 0) > .25) why = `You have been reading ${names[p.d]}.`; else if (p.gen && now - p.gen < 3 * DAY) why = 'New in the library.'; else if (wrong.has(p.d)) why = `A question in ${names[p.d]} caught you out.`;
       best = { id: p.id, k: '', why }; }
   }
   return best;

@@ -34,7 +34,7 @@ Never invent quotations, studies, books or people. Write everything in your own 
 Style: plain, exact, a little dry, British spelling. Concrete before abstract. Vary sentence length. No rhetorical "it is not X, it is Y", no exclamation marks, no lists, no clichés, no flattery. Give the strongest objection its due.
 
 Answer with one JSON object and nothing else:
-{"t": title, at most 9 words, specific,
+{"t": title, at most 7 words, specific, sentence case, with no colon and no subtitle,
 "f": one of ${Object.keys(formats).join(', ')} (${Object.entries(formats).map(([k, v]) => k + '=' + v).join(', ')}),
 "st": one of ${statuses.map(s => JSON.stringify(s)).join(', ')}, describing the main claim,
 "lv": difficulty 1 to 4,
