@@ -40,6 +40,7 @@ export function player(on, opts) {
       playing = true; speak();
     },
     again() { if (playing) speak(); },
+    hush() { halt(); playing = false; Q = []; }, // quiet, but something else is about to start
     stop() { halt(); playing = false; Q = []; on.state(); }
   };
 }

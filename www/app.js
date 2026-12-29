@@ -5,7 +5,7 @@ import * as FR from './friends.js';
 const arrived = FR.arrive(); // an invitation or a link from an email, read before the feed looks at the address
 import * as L from './listen.js';
 import { picture } from './share.js';
-import { script, minutes } from './podcast.js';
+import { script, minutes, stopScript, ending } from './podcast.js';
 
 // ---------- Vocabulary ----------
 const D = { // discipline: name, printing ink. Plates are always printed in black on this colour.
@@ -273,15 +273,15 @@ let reading = null, lines = [];
 const sayPrefs = () => ({ r: 1, v: '', go: 1, ...S.prefs.say });
 const PL = L.player({
   part(k) { if (episode) return; lines.forEach((e, i) => e.classList.toggle('saying', i === k)); if (tab === 'feed' && cur === reading && lines[k]) { const b = lines[k].getBoundingClientRect(), f = feed.getBoundingClientRect(); if (k && (b.top < f.top || b.bottom > f.bottom)) feed.scrollBy({ top: b.top - f.top - f.height * .2, behavior: calm() ? 'auto' : 'smooth' }); } },
-  state: bar, fail() { episode = null; bar(); toast('This device has no voice that can read aloud here.'); },
-  end() { if (episode) return podDone(); const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
+  state: bar, fail() { episode = null; digEnd(); bar(); toast('This device has no voice that can read aloud here.'); },
+  end() { if (dig) return dig.over ? (episode = null, digEnd(), bar()) : digNext(); if (episode) return podDone(); const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
 }, sayPrefs);
 function aloud(e) {
   const p = by[e?.dataset.id]; if (!p) return; if (p.lite) { ensure(p.id).then(() => aloud(e), () => toast('The rest could not be fetched.')); return; }
-  episode = null; for (const x of lines) x.classList.remove('saying'); unfold(e, 1); reading = e; lines = [e.querySelector('h2'), e.querySelector('.hook'), ...e.querySelectorAll('.body p')]; PL.start(lines.map(x => x.textContent)); paint();
+  episode = null; digEnd(); for (const x of lines) x.classList.remove('saying'); unfold(e, 1); reading = e; lines = [e.querySelector('h2'), e.querySelector('.hook'), ...e.querySelectorAll('.body p')]; PL.start(lines.map(x => x.textContent)); paint();
 }
 function bar() {
-  if (!PL.on && episode) { episode = null; podShow(); } { const n = $('p-now'); n.hidden = !episode; n.textContent = episode ? `Podcast. ${by[episode]?.t || ''}${pods().filter(i => i !== episode).length ? `, then ${pods().filter(i => i !== episode).length} more` : ''}` : ''; }
+  if (!PL.on && episode && !dig?.busy) { episode = null; digEnd(); podShow(); } { const n = $('p-now'); n.hidden = !episode; n.textContent = dig ? `Rabbit hole, stop ${dig.path.length}. ${by[episode]?.t || ''}` : episode ? `Podcast. ${by[episode]?.t || ''}${pods().filter(i => i !== episode).length ? `, then ${pods().filter(i => i !== episode).length} more` : ''}` : ''; }
   const o = $('player'), was = !o.hidden; o.hidden = !PL.on; if (!PL.on) for (const x of lines) x.classList.remove('saying'); if (was === o.hidden) paint(); if (!PL.on) return;
   o.style.setProperty('--done', PL.done); $('p-play').textContent = PL.playing ? 'Pause' : 'Play'; $('p-rate').textContent = sayPrefs().r + '×';
 }
@@ -292,8 +292,34 @@ const episodeOf = p => { const n = [...(G.get(p.id) || [])].find(([i]) => by[i])
 function podBtns(id) { return pods().includes(id) ? `<button class="btn on" data-pod="play" data-pid="${id}">${episode === id ? 'Playing' : 'Play episode'}</button><button class="ln" data-pod="rm" data-pid="${id}">Take out of queue</button>` : `<button class="btn" data-pod="add" data-pid="${id}">Turn this into a podcast</button>`; }
 function podShow() { for (const b of document.querySelectorAll('[data-podbox]')) b.innerHTML = podBtns(b.dataset.podbox); if (tab === 'library' && lib === 'Podcast') library(); }
 const fetchIdea = async id => { if (!by[id] && LIB.b) await pullAll([fileOf(id)]); if (!by[id]) throw Error('missing'); return ensure(id); };
-async function podPlay(id) { try { const p = await fetchIdea(id); for (const x of lines) x.classList.remove('saying'); episode = id; PL.start(episodeOf(p)); podShow(); paint(); } catch { episode = null; toast('That episode could not be opened.'); bar(); } }
+async function podPlay(id) { digEnd(); try { const p = await fetchIdea(id); for (const x of lines) x.classList.remove('saying'); episode = id; PL.start(episodeOf(p)); podShow(); paint(); } catch { episode = null; toast('That episode could not be opened.'); bar(); } }
 function podDone() { const l = pods(), i = l.indexOf(episode), left = l.filter(x => x !== episode), n = left[i < 0 ? 0 : i] ?? left[0]; setPods(left); if (n) podPlay(n); else { episode = null; bar(); podShow(); toast('That was the last episode in your queue.'); } }
+// The rabbit hole podcast. It writes itself as it goes: each stop is chosen when the last one ends, from what that idea connects to,
+// leaning towards what the reader likes and has not read. Moving about on the map steers it. It runs until stopped or until the hole is used up.
+let dig = null, awake = null;
+function digEnd() { if (!dig) return; dig = null; awake?.then(l => l?.release()).catch(() => { }); awake = null; if (tab === 'holes') holes(); }
+const stayUp = () => { if (dig && navigator.wakeLock && !document.hidden) awake = navigator.wakeLock.request('screen').catch(() => null); }; // phones silence the voice when the screen locks
+document.addEventListener('visibilitychange', stayUp);
+function digStart(k) { const id = by[k] ? k : nbrs(k).find(n => by[n[0]])?.[0]; if (!id) return; PL.stop(); digEnd(); for (const x of lines) x.classList.remove('saying'); dig = { path: [], busy: 0, over: 0 }; stayUp(); if (k !== id) walk.push(id); digPlay(id); }
+function digPick(from) { // the best unplayed neighbour of an idea
+  const T = R.taste(P, S.items, S.prefs), M = new Set(S.prefs.mute);
+  return [...(G.get(from) || [])].filter(([i]) => by[i] && !dig.path.includes(i) && !M.has(by[i].d)).map(([i, why]) => [i, why, (T.d[by[i].d] || 0) + (S.items[i]?.x ? 0 : .6) + (by[i].d === by[from].d ? 0 : .3) + Math.random() * .5]).sort((a, b) => b[2] - a[2])[0];
+}
+async function digNext() {
+  const me = dig, last = me.path.at(-1); me.busy = 1;
+  if (LIB.b) { const miss = (by[last]?.rel || []).map(r => r[0]).filter(i => !by[i]); if (miss.length) await pullAll(miss.map(fileOf)); } if (dig !== me) return;
+  const at = walk.at(-1); let to = null, from = last; // somewhere the reader has gone on the map comes first
+  if (at !== last) { const c = by[at] ? at : nbrs(at).find(n => by[n[0]] && !me.path.includes(n[0]))?.[0]; if (c && !me.path.includes(c)) to = c; }
+  if (!to) for (const x of [...me.path].reverse()) { const c = digPick(x); if (c) { to = c[0]; from = x; break; } }
+  if (!to) { me.over = 1; me.busy = 0; return PL.start(ending(me.path.length)); }
+  if (walk.at(-1) !== to) { if (from !== last && walk.at(-1) !== from) walk.push(from); walk.push(to); } digPlay(to, from);
+}
+function digPlay(id, from) {
+  const me = dig, go = p => { if (dig !== me) return; me.path.push(id); me.busy = 0; episode = id; const own = from && by[from].rel.find(r => r[0] === id)?.[1];
+    PL.start(stopScript(p, { hash: R.hash(id), n: me.path.length - 1, field: NAMES[p.d], status: ST[p.st], notes: S.prefs.lv >= 3, from: from && by[from].t, link: from && G.get(from)?.get(id), said: own ? 1 : 0, back: from && from !== me.path.at(-2) ? 1 : 0 })); bar(); if (tab === 'holes') holes(); };
+  if (!by[id].lite) return go(by[id]); me.busy = 1; // at once when it can be: phones only allow sound straight after a tap
+  ensure(id).then(() => go(by[id])).catch(() => { if (dig !== me) return; episode = null; digEnd(); bar(); toast('The next stop could not be fetched.'); });
+}
 function podAct(k, id) {
   if (k === 'add') { if (!pods().includes(id)) setPods([...pods(), id]); touch(id); toast(PL.on && episode ? 'Added to your queue. It will play after the others.' : `Added to your podcast queue. ${pods().length > 1 ? `${pods().length} episodes are waiting in Library.` : 'Find it in Library, under Podcast.'}`); }
   if (k === 'rm') { if (episode === id) PL.stop(); setPods(pods().filter(x => x !== id)); }
@@ -311,7 +337,7 @@ function voiceBox() {
   const draw = () => { const o = sayPrefs(), V = L.voices(), pickV = (id, l, v, d) => `<p style="margin-top:10px"><label for="${id}">${l}</label></p><select id="${id}"><option value="">${d}</option>${V.map(x => `<option ${x.name === v ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`; return `<h3>Listening</h3>${V.length > 1 ? pickV('vs', 'Voice', o.v, 'Your device’s usual voice') + pickV('vs2', 'Second voice, for podcasts', o.v2, 'Choose one for me') : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
   dialog(draw(), e => { const b = e.target.closest('[data-go1]'); if (b) { setSay({ go: +b.dataset.go1 }); $('dlg').innerHTML = draw(); hook(); } }); const hook = () => { for (const [i, k] of [['vs', 'v'], ['vs2', 'v2']]) { const v = $(i); if (v) v.onchange = () => { setSay({ [k]: v.value }); PL.again(); }; } }; hook();
 }
-$('player').onclick = e => { const k = e.target.closest('button')?.dataset.p; if (k === 'play') PL.toggle(); if (k === 'back') PL.jump(-1); if (k === 'skip') PL.jump(1); if (k === 'stop') PL.stop(); if (k === 'voice') voiceBox(); if (k === 'rate') { const R = [1, 1.25, 1.5, .8]; setSay({ r: R[(R.indexOf(sayPrefs().r) + 1) % R.length] }); bar(); PL.again(); } };
+$('player').onclick = e => { const k = e.target.closest('button')?.dataset.p; if (k === 'play') PL.toggle(); if (k === 'back') PL.jump(-1); if (k === 'skip') PL.jump(1); if (k === 'stop') { digEnd(); PL.stop(); } if (k === 'voice') voiceBox(); if (k === 'rate') { const R = [1, 1.25, 1.5, .8]; setSay({ r: R[(R.indexOf(sayPrefs().r) + 1) % R.length] }); bar(); PL.again(); } };
 
 // Sharing: a picture made on this device, with the link beside it. It is ready before the button is pressed, because phones only open the share sheet straight after a tap.
 function shareBox(p) {
@@ -469,7 +495,7 @@ function holes(sel) {
   // Fill the trail and panel first: the map gets whatever height they leave.
   $('trail').innerHTML = walk.map((w, i) => `${i ? '<span aria-hidden="true" style="flex:none">→</span>' : ''}<button data-i="${i}">${esc(label(w))}</button>`).join(''); $('trail').scrollLeft = 1e5;
   const pr = walk.at(-2), link = pr && nbrs(pr).find(n => n[0] === k)?.[1], p = by[k], bk = k[0] === 'b' && P.flatMap(q => q.read).find(r => r[1] === k.slice(2));
-  $('info').innerHTML = `<h2>${esc(label(k))}</h2>${link ? `<p class="sm">From ${esc(label(pr))}: ${esc(link)}${/[.?!]$/.test(link) ? '' : '.'}</p>` : ''}<p>${p ? esc(p.hook) : bk ? `By ${esc(bk[0])}, ${esc(yr(bk[2]))}.` : k[0] === 'w' ? `Appears in ${nbrs(k).filter(n => by[n[0]]).length} of the ideas here.` : `${nbrs(k).length} ideas.`}</p><div class="btns">${p ? `<button class="btn on" data-r="${k}">Read it</button>` : bk ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(olib(bk[0], bk[1]))}">Find on Open Library</a>` : k[0] === 'w' ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(k.slice(2))}">Look up on Wikipedia</a>` : ''}<button class="btn" data-far>Take me somewhere far</button>${walk.filter(x => by[x]).length > 2 ? '<button class="btn" data-walk>Read this path</button>' : ''}</div>`;
+  $('info').innerHTML = `<h2>${esc(label(k))}</h2>${link ? `<p class="sm">From ${esc(label(pr))}: ${esc(link)}${/[.?!]$/.test(link) ? '' : '.'}</p>` : ''}<p>${p ? esc(p.hook) : bk ? `By ${esc(bk[0])}, ${esc(yr(bk[2]))}.` : k[0] === 'w' ? `Appears in ${nbrs(k).filter(n => by[n[0]]).length} of the ideas here.` : `${nbrs(k).length} ideas.`}</p><div class="btns">${p ? `<button class="btn on" data-r="${k}">Read it</button>` : bk ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(olib(bk[0], bk[1]))}">Find on Open Library</a>` : k[0] === 'w' ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(k.slice(2))}">Look up on Wikipedia</a>` : ''}${dig ? '<button class="btn" data-dig="next">Next stop</button><button class="btn" data-dig="stop">Stop podcast</button>' : (L.can ? '<button class="btn" data-dig="go">Play as a podcast</button>' : '') + '<button class="btn" data-far>Take me somewhere far</button>'}${walk.filter(x => by[x]).length > 2 ? '<button class="btn" data-walk>Read this path</button>' : ''}</div>`;
   const g = $('g'), box = $('gm'), W = box.clientWidth || 375, H = box.clientHeight || 380; g.setAttribute('width', W); g.setAttribute('height', H); let N = nbrs(k); const big = W > 700; const max = big ? 14 : Math.max(5, Math.min(9, (H / 50 | 0) - 1 | 1)); if (N.length > max) { const pr = walk.at(-2); N = [...N.filter(n => n[0] === pr), ...N.filter(n => n[0] !== pr)].slice(0, max); }
   const cx = W / 2, cy = H / 2, rx = Math.min(W / 2 - 58, 420), ry = H / 2 - 62, pos = N.map((n, i) => { const t = (2 * i + 1) / N.length, v = t <= 1 ? 2 * t - 1 : 3 - 2 * t; return [cx + (t <= 1 ? 1 : -1) * rx * Math.sqrt(1 - v * v), cy + ry * v]; /* even steps down each side, so labels keep clear of each other */ });
   const node = (key, x, y, me, ty = y) => { const L = me && small() ? [] : wrap(label(key)), r = me ? 15 : by[key] ? 9 : 8, sh = by[key] ? `<circle r="${r}"/>` : key[0] === 'b' ? `<rect x="-6" y="-9" width="12" height="18"/>` : key[0] === 'd' ? `<rect x="-8" y="-8" width="16" height="16" transform="rotate(45)"/>` : `<rect x="-8" y="-8" width="16" height="16"/>`; return `<g class="n ${me ? 'me' : ''}" data-n="${esc(key)}" tabindex="0" role="button" aria-label="${esc(label(key))}" style="--nc:${colour(key)};transform:translate(${x}px,${y}px)"><circle r="30" style="fill:transparent;stroke:none"/>${sh}${L.map((t, i) => `<text y="${(ty > cy - 4 || me ? r + (me ? 24 : 17) : -r - 8 - (L.length - 1) * 15) + i * (me ? 23 : 15)}">${esc(t)}</text>`).join('')}</g>`; };
@@ -479,7 +505,7 @@ function holes(sel) {
 const step = k => { const i = walk.indexOf(k); if (i >= 0) walk = walk.slice(0, i + 1); else walk.push(k); holes(); };
 $('g').onclick = e => { const n = e.target.closest('.n'); if (n && n.dataset.n !== walk.at(-1)) step(n.dataset.n); }; $('g').onkeydown = e => { if (e.key === 'Enter') { const n = e.target.closest('.n'); if (n) step(n.dataset.n); } };
 $('trail').onclick = e => { const b = e.target.closest('button'); if (b) { walk = walk.slice(0, +b.dataset.i + 1); holes(); } };
-$('info').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r) goTo(b.dataset.r);
+$('info').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r) goTo(b.dataset.r); const g = b.dataset.dig; if (g === 'go') return digStart(walk.at(-1)); if (g === 'stop') { digEnd(); return PL.stop(); } if (g === 'next') { if (dig && !dig.busy && !dig.over) { PL.hush(); digNext(); } return; }
   if ('far' in b.dataset) { const s = by[walk.at(-1)] ? walk.at(-1) : nbrs(walk.at(-1)).find(n => by[n[0]])?.[0]; const L = P.map(p => R.path(G, s, p.id)).filter(x => x && x.length > 3 && by[x.at(-1)].d !== by[s].d); const c = L[Math.random() * L.length | 0]; if (c) { walk = c; holes(); } }
   if ('walk' in b.dataset) { const t = [...new Set(walk.filter(x => by[x]))]; while (cur?.nextSibling) { io.unobserve(cur.nextSibling); cur.nextSibling.remove(); } queue = t.slice(1); goTo(t[0]); grow(2); } };
 let gw = 0; const gro = new ResizeObserver(() => { const w = $('gm').clientWidth + $('gm').clientHeight; if (tab === 'holes' && w && Math.abs(w - gw) > 2) { gw = w; holes(); } }); gro.observe($('gm'));
