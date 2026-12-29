@@ -140,6 +140,14 @@ nav.main{display:flex;justify-content:space-between;padding:0 18px;border-top:1p
 dialog{border:1px solid var(--ink);padding:20px;max-width:min(460px,calc(100% - 32px))}dialog::backdrop{background:#000a}dialog h3{font-size:28px;font-weight:500;margin-bottom:8px}dialog .btns{margin-top:16px}
 @media(min-width:900px){#acts{margin-left:50%;padding:0 48px;justify-content:flex-start;gap:26px}nav.main{justify-content:flex-start;gap:34px}}
 </style>
+<style>
+#player{display:flex;justify-content:space-between;padding:0 18px;border-top:1px solid var(--ink);position:relative}#player::before{content:"";position:absolute;left:0;top:-1px;height:3px;width:calc(var(--done,0)*100%);background:var(--ink)}
+#player button{min-height:46px;font-size:18px;white-space:nowrap}#p-play{min-width:3em}#p-rate{min-width:2.6em;font-variant-numeric:lining-nums}#player:not([hidden])~#toast{bottom:calc(160px + var(--sb))!important}
+.saying{background:color-mix(in srgb,var(--c) 38%,transparent);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 38%,transparent)}
+.shot{background:#8883;display:grid;place-items:center;height:min(50vh,430px);margin-bottom:6px}.shot img{display:block;max-width:100%;max-height:min(50vh,430px)}.said{margin-top:12px;font-style:italic}a.thread{text-decoration:none}
+@media(min-width:900px){#player{justify-content:flex-start;gap:26px;padding-left:calc(50% + 48px)}}
+</style>
+<div id="player" role="toolbar" aria-label="Listening" hidden><button id="p-play" data-p="play">Pause</button><button data-p="back">Back</button><button data-p="skip">Skip</button><button id="p-rate" data-p="rate" aria-label="Speed">1×</button><button data-p="voice">Voice</button><button data-p="stop">Stop</button></div>
 <div id="acts" role="toolbar" aria-label="Actions for this idea"></div>
 <nav class="main" id="nav" aria-label="Main"></nav>
 <div id="toast" role="status" hidden></div>

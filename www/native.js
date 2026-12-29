@@ -34,6 +34,7 @@ if (webapp && 'serviceWorker' in navigator) { // keeps the whole library on the 
 window.noesis = {
   native, email: SUPPORT_EMAIL, privacy: PRIVACY_URL, reports: REPORT_URL, sharing: native || !!navigator.share,
   save(json) { if (!native) return; latest = json; clearTimeout(bt); bt = setTimeout(backup, 1500); },
+  link: id => webapp ? location.origin + location.pathname + '#' + id : '', // where a shared idea opens; only the web app has an address
   tick() { if (native) quiet(X.Haptics.impact({ style: 'LIGHT' })); },
   async share(title, text, id) { // closing the sheet also rejects
     if (native) { try { await X.Share.share({ title, text }); } catch { } return true; }

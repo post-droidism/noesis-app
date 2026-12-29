@@ -1,6 +1,8 @@
 import * as R from './rec.js';
 import { PLATES, setBig } from './plates.js';
 import * as W from './grow.js';
+import * as L from './listen.js';
+import { picture } from './share.js';
 
 // ---------- Vocabulary ----------
 const D = { // discipline: name, printing ink. Plates are always printed in black on this colour.
@@ -111,6 +113,14 @@ function further(p) { // searches are labelled as searches; sources are the chec
   return `<p>Search for “${esc(t)}” in ${ext('https://www.bbc.co.uk/search?q=' + encodeURIComponent('In Our Time ' + t), 'BBC radio, for a discussion')}, ${ext('https://www.youtube.com/results?search_query=' + encodeURIComponent(t + ' lecture'), 'recorded lectures')}, ${ext('https://scholar.google.com/scholar?q=' + q, 'Google Scholar')}, ${ARTSY.has(p.d) ? ext('https://philpapers.org/s/' + q, 'PhilPapers') : ext('https://arxiv.org/search/?searchtype=all&query=' + q, 'arXiv')} or the ${ext('https://archive.org/search?query=' + q, 'Internet Archive')}.</p>`;
 }
 const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+// Free editions at Project Gutenberg, chosen by hand for particular ideas (books.json). The build checks each number against Gutenberg's own catalogue.
+let SHELF = { works: {}, ideas: {} };
+const pg = w => w.g ? `https://www.gutenberg.org/ebooks/${w.g}` : 'https://www.gutenberg.org/ebooks/search/?query=' + encodeURIComponent(`${w.t.split(/[:,]/)[0]} ${w.a}`);
+function deeper(p) {
+  const free = (SHELF.ideas[p.id] || []).map(k => SHELF.works[k]).filter(Boolean), wiki = p.src.filter(s => /^https:\/\/en\.wikipedia\.org\/wiki\//.test(s[1])).slice(0, 2), b = p.read[0], out = (u, t, x) => `<a class="thread" href="${safe(u)}" target="_blank" rel="noopener"><b>${esc(t)}</b> ${x}</a>`;
+  const l = [...free.map(w => out(pg(w), w.t + '.', `${esc(w.a)}. ${w.g ? 'Free to read at Project Gutenberg.' : 'Look for it at Project Gutenberg.'}`)), ...(!free.length && b ? [out(olib(b[0], b[1]), b[1] + '.', `${esc(b[0])}. Find a copy at Open Library.`)] : []), ...wiki.map(s => out(s[1], s[0].replace('Wikipedia: ', '') + '.', 'The background, at Wikipedia.'))];
+  return l.length ? `<h3>Go deeper</h3>${l.join('')}` : '';
+}
 const made = p => p.own ? '<p class="made">Written by Claude in December 2026 from general knowledge. The link under Sources is for checking it: the text has not been compared with it line by line.</p>' : p.gen ? `<p class="made">Written by Claude on ${when(p.gen)} ${p.src.length ? 'from the web pages listed under Sources' : 'without web sources'}. ${p.chk ? `Checked again on ${when(p.chk.at)}: ${esc(p.chk.t)}` : 'Nobody has reviewed it.'}</p>` : '';
 function shell(p) { const e = document.createElement('article'); e.className = 'card cloth shut'; e.style.setProperty('--c', D[p.d][1]); e.dataset.id = p.id; e.setAttribute('aria-label', p.t); e.innerHTML = `${artHTML(p)}<div class="txt"><p class="meta">${esc(NAMES[p.d])}.</p><h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>${p.art.startsWith('plate') ? 'Open and try it' : 'Read it'}</button><p data-wait>Fetching the rest…</p></div>`; return e; }
 function card(p, reason) {
@@ -122,6 +132,7 @@ function card(p, reason) {
     <div class="body"><p>${esc(p.body)}</p>${p.ctx ? `<p>${esc(p.ctx)}</p>` : ''}<p><i>Why it matters.</i> ${esc(p.why)}${l >= 2 ? ' ' + esc(p.deep) : ''}</p></div>${made(p)}
     ${p.poll ? `<div class="aside"><h3>${esc(p.poll.q)}</h3><div class="opts" data-poll="${p.id}">${p.poll.o.map((o, i) => `<button data-o="${i}" ${x.p === i ? 'class="y"' : ''}>${esc(o[0])}</button>`).join('')}</div><p class="sm" aria-live="polite">${x.p >= 0 ? esc(p.poll.o[x.p][1]) : ''}</p></div>` : ''}
     <h3>From here</h3>${threads(p)}${unwritten(p)}
+    ${deeper(p)}
     <button class="more" data-more aria-expanded="${open}">Notes, sources and a question</button>
     <div class="deep" ${open ? '' : 'hidden'}>
       ${quiz(p)}
@@ -207,14 +218,59 @@ let voice = null, talking = false;
 function paint() {
   const p = by[cur?.dataset.id], x = p ? it(p.id) : {}; const c = tab === 'feed' && cur ? cur.style.getPropertyValue('--c') : '#f1cb48'; document.body.style.setProperty('--c', c); $('where').textContent = tab === 'feed' && !p ? 'Scroll deeper. Think differently.' : '';
   $('acts').hidden = tab !== 'feed'; const a = (k, l, on) => `<button data-a="${k}" ${on === undefined ? '' : `aria-pressed="${!!on}"`} ${p ? '' : 'disabled'}>${l}</button>`;
-  $('acts').innerHTML = a('like', x.l === 1 ? 'Liked' : 'Like', x.l === 1) + a('save', x.v ? 'Saved' : 'Save', x.v) + a('hole', 'Follow') + (voice || 'speechSynthesis' in window ? a('listen', talking ? 'Stop' : 'Listen') : '') + a('share', window.noesis?.sharing ? 'Share' : 'Copy') + a('less', 'Less');
+  $('acts').innerHTML = a('like', x.l === 1 ? 'Liked' : 'Like', x.l === 1) + a('save', x.v ? 'Saved' : 'Save', x.v) + a('hole', 'Follow') + (voice || L.can ? a('listen', talking || PL.on ? 'Stop' : 'Listen', talking || PL.on) : '') + a('share', 'Share') + a('less', 'Less');
 }
 let tt; function toast(m) { const e = $('toast'); e.textContent = m; e.className = ''; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 3200); }
 async function say(p) {
-  const stop = () => { talking = false; paint(); }; if (talking) { voice ? voice.stop() : speechSynthesis.cancel(); return stop(); }
-  talking = true; paint(); const L = [p.t + '.', p.hook, p.body, p.ctx || '', p.why];
-  try { if (voice) await voice.speak(L.join(' ').slice(0, 1990), { language: 'en' }); else await new Promise((ok, no) => { const u = new SpeechSynthesisUtterance(L.join(' ')); u.lang = 'en-GB'; u.onend = ok; u.onerror = no; speechSynthesis.speak(u); }); } catch (e) { if (e?.code === 'not_granted') voice = null; if (e?.code && !/stop|replac/.test(e.code + (e.message || ''))) toast('Narration is not available right now.'); } stop();
+  if (!voice) return PL.on ? PL.stop() : aloud(cur);
+  const stop = () => { talking = false; paint(); }; if (talking) { voice.stop(); return stop(); }
+  talking = true; paint(); try { await voice.speak([p.t + '.', p.hook, p.body, p.ctx || '', p.why].join(' ').slice(0, 1990), { language: 'en' }); } catch (e) { if (e?.code === 'not_granted') voice = null; if (e?.code && !/stop|replac/.test(e.code + (e.message || ''))) toast('Narration is not available right now.'); } stop();
 }
+// Listening: the essay opens and each paragraph is marked as it is read. Scrolling away is allowed; the voice carries on.
+let reading = null, lines = [];
+const sayPrefs = () => ({ r: 1, v: '', go: 1, ...S.prefs.say });
+const PL = L.player({
+  part(k) { lines.forEach((e, i) => e.classList.toggle('saying', i === k)); if (tab === 'feed' && cur === reading && lines[k]) { const b = lines[k].getBoundingClientRect(), f = feed.getBoundingClientRect(); if (k && (b.top < f.top || b.bottom > f.bottom)) feed.scrollBy({ top: b.top - f.top - f.height * .2, behavior: calm() ? 'auto' : 'smooth' }); } },
+  state: bar, fail() { bar(); toast('This device has no voice that can read aloud here.'); },
+  end() { const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
+}, sayPrefs);
+function aloud(e) {
+  const p = by[e?.dataset.id]; if (!p) return; if (p.lite) { ensure(p.id).then(() => aloud(e), () => toast('The rest could not be fetched.')); return; }
+  for (const x of lines) x.classList.remove('saying'); unfold(e, 1); reading = e; lines = [e.querySelector('h2'), e.querySelector('.hook'), ...e.querySelectorAll('.body p')]; PL.start(lines.map(x => x.textContent)); paint();
+}
+function bar() {
+  const o = $('player'), was = !o.hidden; o.hidden = !PL.on; if (!PL.on) for (const x of lines) x.classList.remove('saying'); if (was === o.hidden) paint(); if (!PL.on) return;
+  o.style.setProperty('--done', PL.done); $('p-play').textContent = PL.playing ? 'Pause' : 'Play'; $('p-rate').textContent = sayPrefs().r + '×';
+}
+const setSay = o => { S.prefs.say = { ...sayPrefs(), ...o }; touch('_prefs'); };
+function voiceBox() {
+  const draw = () => { const o = sayPrefs(), V = L.voices(); return `<h3>Listening</h3>${V.length > 1 ? `<p><label for="vs">Voice</label></p><select id="vs"><option value="">Your device’s usual voice</option>${V.map(v => `<option ${v.name === o.v ? 'selected' : ''} value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>` : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
+  dialog(draw(), e => { const b = e.target.closest('[data-go1]'); if (b) { setSay({ go: +b.dataset.go1 }); $('dlg').innerHTML = draw(); hook(); } }); const hook = () => { const v = $('vs'); if (v) v.onchange = () => { setSay({ v: v.value }); PL.again(); }; }; hook();
+}
+$('player').onclick = e => { const k = e.target.closest('button')?.dataset.p; if (k === 'play') PL.toggle(); if (k === 'back') PL.jump(-1); if (k === 'skip') PL.jump(1); if (k === 'stop') PL.stop(); if (k === 'voice') voiceBox(); if (k === 'rate') { const R = [1, 1.25, 1.5, .8]; setSay({ r: R[(R.indexOf(sayPrefs().r) + 1) % R.length] }); bar(); PL.again(); } };
+
+// Sharing: a picture made on this device, with the link beside it. It is ready before the button is pressed, because phones only open the share sheet straight after a tap.
+function shareBox(p) {
+  const link = window.noesis?.link?.(p.id) || '', text = `${p.t}\n${p.hook}`, body = `${text}\n\n${p.body}${p.src[0] ? `\n\nSource: ${p.src[0][1]}` : ''}`; let shape = 'post', file = null, url = '', turn = 0;
+  const [k, n] = p.art.split(':'), img = k === 'img' && ART[n], [big, under] = k === 'big' ? p.art.slice(4).split('|') : [NAMES[p.d], ''];
+  const canFile = () => { try { return !!navigator.canShare?.({ files: [file] }); } catch { return false; } };
+  const draw = () => `<h3>Share this idea</h3><div class="shot ${shape}">${url ? `<img src="${url}" alt="A card with the title and opening line of ${esc(p.t)}">` : '<p>Making the picture…</p>'}</div><div class="chips">${[['post', 'Post'], ['story', 'Story']].map(([a, b]) => `<button data-shape="${a}" class="${shape === a ? 'on' : ''}">${b}</button>`).join('')}</div><div class="btns">${file && canFile() ? '<button class="btn on" data-s="file">Share picture</button>' : ''}${file ? '<button class="btn" data-s="save">Save picture</button>' : ''}${window.noesis?.sharing ? '<button class="btn" data-s="link">Send as text</button>' : ''}<button class="btn" data-s="copy">${link ? 'Copy link' : 'Copy text'}</button><button class="btn" data-x>Close</button></div>`;
+  const show = () => { if ($('dlg').open) $('dlg').innerHTML = draw(); };
+  async function make() {
+    const me = ++turn; file = null; if (url) URL.revokeObjectURL(url); url = ''; show();
+    try { const b = await picture(p, { shape, ink: D[p.d][1], field: NAMES[p.d], img: img && `img/${n}.jpg`, credit: img, pos: POS[n], big, under, dark: p.f === 'mystery', link: link.replace(/^https?:\/\/|\/?#.*$/g, '') }); if (me !== turn || !$('dlg').open) return; file = new File([b], `noesis-${p.id.slice(0, 40)}.jpg`, { type: 'image/jpeg' }); url = URL.createObjectURL(b); show(); }
+    catch { if (me === turn) { show(); const q = $('dlg').querySelector('.shot p'); if (q) q.textContent = 'The picture could not be made. You can still send the words.'; } }
+  }
+  dialog(draw(), async e => {
+    const b = e.target.closest('button'), s = b?.dataset.s; if (!b) return; if (b.dataset.shape) { shape = b.dataset.shape; return make(); }
+    if (s === 'file') try { await navigator.share({ files: [file], text: link ? `${p.t}\n${link}` : p.t }); $('dlg').close(); } catch (x) { if (x?.name !== 'AbortError') toastOver('Your phone would not open its share sheet. Save the picture instead.'); }
+    if (s === 'save') { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); }
+    if (s === 'link') { if (await window.noesis.share(p.t, link ? text : body, p.id)) $('dlg').close(); else toastOver('That could not be shared.'); }
+    if (s === 'copy') try { await navigator.clipboard.writeText(link || body); toastOver(link ? 'Link copied.' : 'Copied with its source.'); } catch { toastOver('Copying was blocked by the browser.'); }
+  });
+  $('dlg').addEventListener('close', () => { turn++; if (url) URL.revokeObjectURL(url); }, { once: true }); make();
+}
+const toastOver = m => { const d = $('dlg'); if (!d.open) return toast(m); let o = d.querySelector('.said'); if (!o) { o = document.createElement('p'); o.className = 'said'; o.setAttribute('role', 'status'); d.append(o); } o.textContent = m; }; // a dialog covers the ordinary toast
 $('acts').onclick = async e => {
   const k = e.target.closest('[data-a]')?.dataset.a, p = by[cur?.dataset.id]; if (!k || !p) return; const x = it(p.id);
   if (k === 'like') { window.noesis?.tick(); x.l = x.l === 1 ? 0 : 1; touch(p.id); replan(); toast(x.l ? 'More along these lines coming up.' : 'Taken back.'); }
@@ -222,7 +278,7 @@ $('acts').onclick = async e => {
   if (k === 'less') { x.l = -1; touch(p.id); replan(); toast(`You will see less ${NAMES[p.d]}, and not this again.`); cur.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); }
   if (k === 'hole') { walk = [p.id]; show('holes'); }
   if (k === 'listen') say(p);
-  if (k === 'share') { const body = `${p.hook}\n\n${p.body}${p.src[0] ? `\n\nSource: ${p.src[0][1]}` : ''}`; if (!await window.noesis?.share(p.t, `${p.t}\n${body}`, p.id)) try { await navigator.clipboard.writeText(`${p.t}\n${body}`); toast('Copied with its source.'); } catch { toast('Copying was blocked by the browser.'); } }
+  if (k === 'share') shareBox(p);
   paint();
 };
 function answer(p, i, box) {
@@ -412,7 +468,7 @@ function profile() {
   ${(k => k ? `<h3>Keep Noesis on your phone</h3><p class="sm">${k === 'button' ? 'Add it to your home screen and it opens like any app, with or without a connection.' : k === 'ios' ? 'Tap your browser’s Share button, then Add to Home Screen. It opens like any app, with or without a connection. The home screen copy starts its own reading history, so add it before you read much here.' : 'Open your browser’s menu and choose Install or Add to Home screen. It opens like any app, with or without a connection.'}</p>${k === 'button' ? '<button class="btn" data-k="inst" style="margin-top:10px">Add to home screen</button>' : ''}` : '')(window.noesis?.install())}
   <h3>Appearance</h3><div class="btns">${[['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(m => `<button class="btn ${pr.mode === m[0] ? 'on' : ''}" data-m="${m[0]}">${m[1]}</button>`).join('')}</div>
   <h3>Your data</h3><p class="sm" id="sync">${SYNC[sync]}</p><button class="btn" data-k="wipe" style="margin-top:10px">Erase my history</button>
-  <h3>How Noesis is made</h3><p class="sm">The ${BASE.length} founding posts were written by Claude, an AI, as original summaries. The source links were checked in December 2026, and a sample of the facts was compared with encyclopedia entries, but the text has not been reviewed by a human specialist. Use the sources, and report anything wrong. A later batch was written by Claude and compared with the encyclopedia page each idea cites, but not reviewed by a specialist either. A hundred book pieces added on 29 December 2026 were written by Claude from general knowledge, and only a small sample was checked against sources. Each one says so. Ideas marked as written by Claude on a given date were written from web sources, have had no review at all, and say so. The paintings are in the public domain, from Wikimedia Commons. Labels such as Established or Contested describe the state of the debate, and you can tap them on any idea.</p>${window.noesis?.email || window.noesis?.privacy ? `<p class="sm" style="margin-top:10px">${[window.noesis.privacy && ext(window.noesis.privacy, 'Privacy policy'), window.noesis.email && `<a href="mailto:${esc(window.noesis.email)}">${esc(window.noesis.email)}</a>`].filter(Boolean).join('. ')}</p>` : ''}
+  <h3>How Noesis is made</h3><p class="sm">The ${BASE.length} founding posts were written by Claude, an AI, as original summaries. The source links were checked in December 2026, and a sample of the facts was compared with encyclopedia entries, but the text has not been reviewed by a human specialist. Use the sources, and report anything wrong. A later batch was written by Claude and compared with the encyclopedia page each idea cites, but not reviewed by a specialist either. A hundred book pieces added on 29 December 2026 were written by Claude from general knowledge, and only a small sample was checked against sources. Each one says so. Ideas marked as written by Claude on a given date were written from web sources, have had no review at all, and say so. The paintings are in the public domain, from Wikimedia Commons. The free books are links to Project Gutenberg, which checks copyright for the United States; elsewhere, check that the book is free where you live. Labels such as Established or Contested describe the state of the debate, and you can tap them on any idea.</p>${window.noesis?.email || window.noesis?.privacy ? `<p class="sm" style="margin-top:10px">${[window.noesis.privacy && ext(window.noesis.privacy, 'Privacy policy'), window.noesis.email && `<a href="mailto:${esc(window.noesis.email)}">${esc(window.noesis.email)}</a>`].filter(Boolean).join('. ')}</p>` : ''}
   <div id="desk"></div>`;
   const bt = () => $('balt').textContent = `About one idea in ${R.surpriseEvery(+$('bal').value)} comes from a field you rarely read.`; bt(); $('bal').oninput = e => { pr.bal = +e.target.value; touch('_prefs'); bt(); };
   const { X, E, Q } = force(), xs = X.map(p => p[0]), ys = X.map(p => p[1]), x0 = Math.min(...xs) - 12, y0 = Math.min(...ys) - 12, vw = Math.max(...xs) - x0 + 12, vh = Math.max(...ys) - y0 + 12; $('map').setAttribute('viewBox', `${x0} ${y0} ${vw} ${vh}`);
@@ -458,7 +514,7 @@ $('nav').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (!
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && cur?.dataset.id !== h && (by[h] || LIB.b)) goTo(h); });
 
 mode();
-try { BASE = await (await fetch('posts.json')).json(); rebuild(); $('boot')?.remove(); fetch('topics.json').then(r => r.json()).then(t => { TOPICS = t; }).catch(() => { }); const h = location.hash.slice(1); const far = h && !by[h]; const fresh = !Object.keys(S.items).length; reset(h); show('feed'); if (fresh && !h) toast('Swipe up for the next idea. Tap the words to read. Double-tap the picture to like it.'), $('toast').className = 'top'; openLib().then(() => { if (far && LIB.b) goTo(h); }); }
+try { [BASE, SHELF] = await Promise.all([fetch('posts.json').then(r => r.json()), fetch('books.json').then(r => r.ok ? r.json() : SHELF).catch(() => SHELF)]); rebuild(); $('boot')?.remove(); fetch('topics.json').then(r => r.json()).then(t => { TOPICS = t; }).catch(() => { }); const h = location.hash.slice(1); const far = h && !by[h]; const fresh = !Object.keys(S.items).length; reset(h); show('feed'); if (fresh && !h) toast('Swipe up for the next idea. Tap the words to read. Double-tap the picture to like it.'), $('toast').className = 'top'; openLib().then(() => { if (far && LIB.b) goTo(h); }); }
 catch (e) { $('boot').textContent = 'The library could not be opened. Reload the page to try again.'; console.error(e); }
 
 (async () => {

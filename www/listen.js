@@ -1,0 +1,42 @@
+// Reads an idea aloud with the voices already on the reader's device. Nothing is sent anywhere by Noesis.
+// Text goes out a sentence at a time: browsers cut long passages short, and many cannot truly pause, so a pause here stops and remembers the sentence.
+const synth = window.speechSynthesis;
+export const can = !!synth && 'SpeechSynthesisUtterance' in window;
+export const voices = () => can ? synth.getVoices().filter(v => /^en\b/i.test(v.lang.replace('_', '-'))) : [];
+
+export function sentences(text) { // no piece longer than about 220 characters
+  const out = [], seg = 'Segmenter' in Intl ? [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)].map(s => s.segment) : text.match(/[^.!?]+[.!?]*["”’)]*\s*/g) || [text];
+  for (let s of seg) { s = s.trim(); while (s.length > 220) { let c = Math.max(s.lastIndexOf(', ', 220), s.lastIndexOf('; ', 220), s.lastIndexOf(': ', 220)); if (c < 60) c = s.lastIndexOf(' ', 220); if (c < 1) c = 219; out.push(s.slice(0, c + 1).trim()); s = s.slice(c + 1).trim(); } if (s) out.push(s); }
+  return out;
+}
+
+// on: { part(index of the paragraph), state(), end(), fail() }. opts() gives { r: speed, v: voice name } each time, so changes apply at once.
+export function player(on, opts) {
+  let Q = [], i = 0, run = 0, playing = false, said = null, idle = 0, silent = 0, watch;
+  const halt = () => { run++; clearInterval(watch); if (can && (synth.speaking || synth.pending)) { synth.cancel(); return true; } return false; };
+  function fail() { halt(); playing = false; Q = []; on.fail(); }
+  function speak() {
+    const wait = halt(), me = run; if (i >= Q.length) { playing = false; Q = []; return on.end(); }
+    const [t, k] = Q[i], o = opts(), u = said = new SpeechSynthesisUtterance(t), v = voices().find(x => x.name === o.v); // `said` keeps it from being collected mid-sentence
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.rate = o.r || 1;
+    const next = () => { if (me !== run) return; i++; speak(); };
+    u.onstart = () => { silent = 0; }; u.onend = next; u.onerror = () => { if (me === run) fail(); };
+    on.part(k); on.state(); idle = 0;
+    // Some browsers lose the end of a sentence. If the voice has gone quiet, move on; if it never speaks at all, say so.
+    watch = setInterval(() => { if (synth.speaking || synth.pending) { idle = 0; return; } if (++idle > 2) { if (++silent > 2) fail(); else next(); } }, 1000);
+    if (wait) setTimeout(() => { if (me === run) synth.speak(u); }, 80); else synth.speak(u);
+  }
+  return {
+    get playing() { return playing; }, get on() { return Q.length > 0; }, get done() { return Q.length ? i / Q.length : 0; },
+    start(parts) { halt(); Q = parts.flatMap((t, k) => sentences(t).map(s => [s, k])); i = 0; silent = 0; playing = true; speak(); },
+    toggle() { if (!Q.length) return; playing = !playing; if (playing) speak(); else { halt(); on.state(); } },
+    jump(d) { // a paragraph forward, or back to the start of this one, or the one before if it has only just begun
+      if (!Q.length) return; const k = Q[i][1], first = x => Q.findIndex(q => q[1] === x);
+      if (d > 0) { const n = Q.findIndex(q => q[1] > k); i = n < 0 ? Q.length : n; } else i = Math.max(0, i - first(k) > 0 ? first(k) : first(k - 1));
+      playing = true; speak();
+    },
+    again() { if (playing) speak(); },
+    stop() { halt(); playing = false; Q = []; on.state(); }
+  };
+}
+if (can) { synth.getVoices(); addEventListener('pagehide', () => synth.cancel()); }
