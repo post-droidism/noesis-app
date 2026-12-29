@@ -2,7 +2,11 @@
 // Text goes out a sentence at a time: browsers cut long passages short, and many cannot truly pause, so a pause here stops and remembers the sentence.
 const synth = window.speechSynthesis;
 export const can = !!synth && 'SpeechSynthesisUtterance' in window;
-export const voices = () => can ? synth.getVoices().filter(v => /^en\b/i.test(v.lang.replace('_', '-'))) : [];
+// Apple lists joke voices among the real ones
+const JOKES = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Fred|Good News|Jester|Junior|Kathy|Organ|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Pipe Organ)\b/;
+export const voices = () => can ? synth.getVoices().filter(v => /^en\b/i.test(v.lang.replace('_', '-')) && !JOKES.test(v.name)) : [];
+// The second speaker in an episode: the reader's choice, or another voice, preferring one that works offline
+export function second(o) { const V = voices(), one = V.find(v => v.name === o.v) || V.find(v => v.default) || V.find(v => /en.GB/i.test(v.lang)) || V[0], rest = V.filter(v => v !== one); return [one, V.find(v => v.name === o.v2 && v !== one) || rest.find(v => v.localService && v.lang !== one?.lang) || rest.find(v => v.localService) || rest[0]]; }
 
 export function sentences(text) { // no piece longer than about 220 characters
   const out = [], seg = 'Segmenter' in Intl ? [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)].map(s => s.segment) : text.match(/[^.!?]+[.!?]*["”’)]*\s*/g) || [text];
@@ -17,8 +21,8 @@ export function player(on, opts) {
   function fail() { halt(); playing = false; Q = []; on.fail(); }
   function speak() {
     const wait = halt(), me = run; if (i >= Q.length) { playing = false; Q = []; return on.end(); }
-    const [t, k] = Q[i], o = opts(), u = said = new SpeechSynthesisUtterance(t), v = voices().find(x => x.name === o.v); // `said` keeps it from being collected mid-sentence
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.rate = o.r || 1;
+    const [t, k, w] = Q[i], o = opts(), duo = w === undefined ? null : second(o), u = said = new SpeechSynthesisUtterance(t), v = duo ? duo[w] || duo[0] : voices().find(x => x.name === o.v); // `said` keeps it from being collected mid-sentence
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.rate = o.r || 1; if (w && !duo[1]) u.pitch = .7; // one voice only: the guest speaks lower
     const next = () => { if (me !== run) return; i++; speak(); };
     u.onstart = () => { silent = 0; }; u.onend = next; u.onerror = () => { if (me === run) fail(); };
     on.part(k); on.state(); idle = 0;
@@ -28,7 +32,7 @@ export function player(on, opts) {
   }
   return {
     get playing() { return playing; }, get on() { return Q.length > 0; }, get done() { return Q.length ? i / Q.length : 0; },
-    start(parts) { halt(); Q = parts.flatMap((t, k) => sentences(t).map(s => [s, k])); i = 0; silent = 0; playing = true; speak(); },
+    start(parts) { halt(); Q = parts.flatMap((x, k) => sentences(x.t ?? x).map(s => [s, k, x.w])); i = 0; silent = 0; playing = true; speak(); },
     toggle() { if (!Q.length) return; playing = !playing; if (playing) speak(); else { halt(); on.state(); } },
     jump(d) { // a paragraph forward, or back to the start of this one, or the one before if it has only just begun
       if (!Q.length) return; const k = Q[i][1], first = x => Q.findIndex(q => q[1] === x);

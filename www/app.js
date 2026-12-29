@@ -3,6 +3,7 @@ import { PLATES, setBig } from './plates.js';
 import * as W from './grow.js';
 import * as L from './listen.js';
 import { picture } from './share.js';
+import { script, minutes } from './podcast.js';
 
 // ---------- Vocabulary ----------
 const D = { // discipline: name, printing ink. Plates are always printed in black on this colour.
@@ -129,7 +130,7 @@ function card(p, reason) {
   e.className = 'card cloth shut'; e.style.setProperty('--c', D[p.d][1]); e.dataset.id = p.id; e.setAttribute('aria-label', p.t);
   e.innerHTML = `${artHTML(p)}<div class="txt"><p class="meta">${esc(NAMES[p.d])}. ${esc(F[p.f])}${p.f === 'whatif' ? '' : '.'} <button data-st="${esc(p.st)}">${esc(p.st)}</button></p>
     <h2>${esc(p.t)}</h2><p class="hook">${esc(p.hook)}</p><button class="btn read" data-open>${p.art.startsWith('plate') ? 'Open and try it' : 'Read it'}</button>
-    <div class="body"><p>${esc(p.body)}</p>${p.ctx ? `<p>${esc(p.ctx)}</p>` : ''}<p><i>Why it matters.</i> ${esc(p.why)}${l >= 2 ? ' ' + esc(p.deep) : ''}</p></div>${made(p)}
+    <div class="body"><p>${esc(p.body)}</p>${p.ctx ? `<p>${esc(p.ctx)}</p>` : ''}<p><i>Why it matters.</i> ${esc(p.why)}${l >= 2 ? ' ' + esc(p.deep) : ''}</p></div>${made(p)}${L.can ? `<div class="btns pod" data-podbox="${p.id}">${podBtns(p.id)}</div>` : ''}
     ${p.poll ? `<div class="aside"><h3>${esc(p.poll.q)}</h3><div class="opts" data-poll="${p.id}">${p.poll.o.map((o, i) => `<button data-o="${i}" ${x.p === i ? 'class="y"' : ''}>${esc(o[0])}</button>`).join('')}</div><p class="sm" aria-live="polite">${x.p >= 0 ? esc(p.poll.o[x.p][1]) : ''}</p></div>` : ''}
     <h3>From here</h3>${threads(p)}${unwritten(p)}
     ${deeper(p)}
@@ -230,22 +231,44 @@ async function say(p) {
 let reading = null, lines = [];
 const sayPrefs = () => ({ r: 1, v: '', go: 1, ...S.prefs.say });
 const PL = L.player({
-  part(k) { lines.forEach((e, i) => e.classList.toggle('saying', i === k)); if (tab === 'feed' && cur === reading && lines[k]) { const b = lines[k].getBoundingClientRect(), f = feed.getBoundingClientRect(); if (k && (b.top < f.top || b.bottom > f.bottom)) feed.scrollBy({ top: b.top - f.top - f.height * .2, behavior: calm() ? 'auto' : 'smooth' }); } },
-  state: bar, fail() { bar(); toast('This device has no voice that can read aloud here.'); },
-  end() { const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
+  part(k) { if (episode) return; lines.forEach((e, i) => e.classList.toggle('saying', i === k)); if (tab === 'feed' && cur === reading && lines[k]) { const b = lines[k].getBoundingClientRect(), f = feed.getBoundingClientRect(); if (k && (b.top < f.top || b.bottom > f.bottom)) feed.scrollBy({ top: b.top - f.top - f.height * .2, behavior: calm() ? 'auto' : 'smooth' }); } },
+  state: bar, fail() { episode = null; bar(); toast('This device has no voice that can read aloud here.'); },
+  end() { if (episode) return podDone(); const from = reading; if (!sayPrefs().go) return bar(); if (feed.lastElementChild === from) grow(); let n = from.isConnected ? from.nextElementSibling : cur; while (n && !n.dataset.id) { n = n.nextElementSibling; if (!n) { grow(); n = feed.lastElementChild; if (!n?.dataset.id) break; } } if (!n?.dataset.id || n === from) return bar(); if (cur === from && tab === 'feed') n.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); aloud(n); }
 }, sayPrefs);
 function aloud(e) {
   const p = by[e?.dataset.id]; if (!p) return; if (p.lite) { ensure(p.id).then(() => aloud(e), () => toast('The rest could not be fetched.')); return; }
-  for (const x of lines) x.classList.remove('saying'); unfold(e, 1); reading = e; lines = [e.querySelector('h2'), e.querySelector('.hook'), ...e.querySelectorAll('.body p')]; PL.start(lines.map(x => x.textContent)); paint();
+  episode = null; for (const x of lines) x.classList.remove('saying'); unfold(e, 1); reading = e; lines = [e.querySelector('h2'), e.querySelector('.hook'), ...e.querySelectorAll('.body p')]; PL.start(lines.map(x => x.textContent)); paint();
 }
 function bar() {
+  if (!PL.on && episode) { episode = null; podShow(); } { const n = $('p-now'); n.hidden = !episode; n.textContent = episode ? `Podcast. ${by[episode]?.t || ''}${pods().filter(i => i !== episode).length ? `, then ${pods().filter(i => i !== episode).length} more` : ''}` : ''; }
   const o = $('player'), was = !o.hidden; o.hidden = !PL.on; if (!PL.on) for (const x of lines) x.classList.remove('saying'); if (was === o.hidden) paint(); if (!PL.on) return;
   o.style.setProperty('--done', PL.done); $('p-play').textContent = PL.playing ? 'Pause' : 'Play'; $('p-rate').textContent = sayPrefs().r + '×';
 }
+// The podcast queue: ideas read as two-voice episodes, one after another. The queue is kept with the reader's other settings.
+let episode = null;
+const pods = () => S.prefs.pod || [], setPods = l => { S.prefs.pod = l; touch('_prefs'); podShow(); if (PL.on) bar(); };
+const episodeOf = p => { const n = [...(G.get(p.id) || [])].find(([i]) => by[i]); return script(p, { hash: R.hash(p.id), field: NAMES[p.d], status: ST[p.st], notes: S.prefs.lv >= 3, options: mix(p).map(x => x[0]), next: n && [by[n[0]].t, n[1]] }); };
+function podBtns(id) { return pods().includes(id) ? `<button class="btn on" data-pod="play" data-pid="${id}">${episode === id ? 'Playing' : 'Play episode'}</button><button class="ln" data-pod="rm" data-pid="${id}">Take out of queue</button>` : `<button class="btn" data-pod="add" data-pid="${id}">Turn this into a podcast</button>`; }
+function podShow() { for (const b of document.querySelectorAll('[data-podbox]')) b.innerHTML = podBtns(b.dataset.podbox); if (tab === 'library' && lib === 'Podcast') library(); }
+const fetchIdea = async id => { if (!by[id] && LIB.b) await pullAll([fileOf(id)]); if (!by[id]) throw Error('missing'); return ensure(id); };
+async function podPlay(id) { try { const p = await fetchIdea(id); for (const x of lines) x.classList.remove('saying'); episode = id; PL.start(episodeOf(p)); podShow(); paint(); } catch { episode = null; toast('That episode could not be opened.'); bar(); } }
+function podDone() { const l = pods(), i = l.indexOf(episode), left = l.filter(x => x !== episode), n = left[i < 0 ? 0 : i] ?? left[0]; setPods(left); if (n) podPlay(n); else { episode = null; bar(); podShow(); toast('That was the last episode in your queue.'); } }
+function podAct(k, id) {
+  if (k === 'add') { if (!pods().includes(id)) setPods([...pods(), id]); touch(id); toast(PL.on && episode ? 'Added to your queue. It will play after the others.' : `Added to your podcast queue. ${pods().length > 1 ? `${pods().length} episodes are waiting in Library.` : 'Find it in Library, under Podcast.'}`); }
+  if (k === 'rm') { if (episode === id) PL.stop(); setPods(pods().filter(x => x !== id)); }
+  if (k === 'top') setPods([id, ...pods().filter(x => x !== id)]);
+  if (k === 'play') { if (episode === id) PL.toggle(); else podPlay(id); }
+}
+function podList() {
+  const l = pods(); if (!L.can) return '<p class="empty">This browser cannot read aloud.</p>'; if (!l.length) return '<p class="empty">Nothing queued yet. Open any idea and press Turn this into a podcast. Two voices will talk you through it.</p>';
+  const need = l.filter(id => !by[id]); if (need.length && LIB.b) pullAll(need.map(fileOf)).then(ch => { if (ch) podShow(); });
+  const known = l.filter(id => by[id] && !by[id].lite), m = known.reduce((n, id) => n + minutes(episodeOf(by[id]), sayPrefs().r), 0);
+  return `<p class="sm" style="margin:10px 0">${l.length} ${l.length === 1 ? 'episode' : 'episodes'}, about ${m} ${m === 1 ? 'minute' : 'minutes'}. Each leaves the queue once it has played.</p>${episode ? '' : `<button class="btn on" data-pod="play" data-pid="${l[0]}" style="margin-bottom:14px">Play the queue</button>`}<div class="list">${l.map((id, i) => by[id] ? `<div class="ep">${row(by[id], `${episode === id ? 'Playing now. ' : ''}${by[id].lite ? '' : `About ${minutes(episodeOf(by[id]), sayPrefs().r)} min. `}${NAMES[by[id].d]}.`)}<p class="btns"><button class="ln" data-pod="play" data-pid="${id}">${episode === id ? 'Pause or play' : 'Play'}</button>${i ? `<button class="ln" data-pod="top" data-pid="${id}">Move to top</button>` : ''}<button class="ln" data-pod="rm" data-pid="${id}">Remove</button></p></div>` : '').join('')}</div>`;
+}
 const setSay = o => { S.prefs.say = { ...sayPrefs(), ...o }; touch('_prefs'); };
 function voiceBox() {
-  const draw = () => { const o = sayPrefs(), V = L.voices(); return `<h3>Listening</h3>${V.length > 1 ? `<p><label for="vs">Voice</label></p><select id="vs"><option value="">Your device’s usual voice</option>${V.map(v => `<option ${v.name === o.v ? 'selected' : ''} value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>` : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
-  dialog(draw(), e => { const b = e.target.closest('[data-go1]'); if (b) { setSay({ go: +b.dataset.go1 }); $('dlg').innerHTML = draw(); hook(); } }); const hook = () => { const v = $('vs'); if (v) v.onchange = () => { setSay({ v: v.value }); PL.again(); }; }; hook();
+  const draw = () => { const o = sayPrefs(), V = L.voices(), pickV = (id, l, v, d) => `<p style="margin-top:10px"><label for="${id}">${l}</label></p><select id="${id}"><option value="">${d}</option>${V.map(x => `<option ${x.name === v ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`; return `<h3>Listening</h3>${V.length > 1 ? pickV('vs', 'Voice', o.v, 'Your device’s usual voice') + pickV('vs2', 'Second voice, for podcasts', o.v2, 'Choose one for me') : ''}<p style="margin-top:14px">When an idea ends</p><div class="btns" style="margin-top:6px"><button class="btn ${o.go ? 'on' : ''}" data-go1="1">Read the next</button><button class="btn ${o.go ? '' : 'on'}" data-go1="0">Stop</button></div><p class="sm" style="margin-top:14px">The voices come with your device, so they differ from phone to phone. You can often add better ones in its accessibility settings.</p><div class="btns"><button class="btn" data-x>Done</button></div>`; };
+  dialog(draw(), e => { const b = e.target.closest('[data-go1]'); if (b) { setSay({ go: +b.dataset.go1 }); $('dlg').innerHTML = draw(); hook(); } }); const hook = () => { for (const [i, k] of [['vs', 'v'], ['vs2', 'v2']]) { const v = $(i); if (v) v.onchange = () => { setSay({ [k]: v.value }); PL.again(); }; } }; hook();
 }
 $('player').onclick = e => { const k = e.target.closest('button')?.dataset.p; if (k === 'play') PL.toggle(); if (k === 'back') PL.jump(-1); if (k === 'skip') PL.jump(1); if (k === 'stop') PL.stop(); if (k === 'voice') voiceBox(); if (k === 'rate') { const R = [1, 1.25, 1.5, .8]; setSay({ r: R[(R.indexOf(sayPrefs().r) + 1) % R.length] }); bar(); PL.again(); } };
 
@@ -290,6 +313,7 @@ function answer(p, i, box) {
 }
 feed.onclick = e => {
   const t = e.target.closest('button'); if (!t) return tapped(e); const d = t.dataset, box = t.closest('.opts');
+  if (d.pod) return podAct(d.pod, d.pid);
   if ('open' in d) return unfold(t.closest('.card')); if ('next' in d) return t.closest('.card').nextElementSibling?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
   if (d.go) return goTo(d.go);
   if (d.st) return dialog(`<h3>${esc(d.st)}</h3><p>${esc(ST[d.st])}</p>`);
@@ -419,13 +443,14 @@ $('info').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 let gw = 0; const gro = new ResizeObserver(() => { const w = $('gm').clientWidth + $('gm').clientHeight; if (tab === 'holes' && w && Math.abs(w - gw) > 2) { gw = w; holes(); } }); gro.observe($('gm'));
 
 // ---------- Library ----------
-let lib = 'Saved'; const LT = ['Saved', 'Collections', 'Notes', 'Books', 'Thinkers', 'History', 'Gaps', 'Mastered'];
+let lib = 'Saved'; const LT = ['Saved', 'Podcast', 'Collections', 'Notes', 'Books', 'Thinkers', 'History', 'Gaps', 'Mastered'];
 function library() {
   $('lt').innerHTML = LT.map(t => `<button role="tab" aria-selected="${t === lib}" data-t="${t}">${t}</button>`).join('');
   const met = P.filter(p => it0(p.id).s), none = t => `<p class="empty">${t}</p>`, list = (l, f, t) => l.length ? `<div class="list">${l.map(p => row(p, f?.(p))).join('')}</div>` : none(t), date = n => new Date(n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const count = (ks) => { const m = new Map(); for (const [k, p] of ks) (m.get(k) || m.set(k, []).get(k)).push(p); return [...m].sort((a, b) => b[1].length - a[1].length); };
   $('lo').innerHTML = {
     Saved: () => list(P.filter(p => it0(p.id).v).sort((a, b) => (it0(b.id).vt || 0) - (it0(a.id).vt || 0)), null, 'Nothing saved yet. Press Save under any idea in the feed and it will wait here.'),
+    Podcast: podList,
     Collections: () => S.prefs.cols.length ? S.prefs.cols.map((c, i) => `<h3>${esc(c)}</h3>${list(P.filter(p => (it0(p.id).c || []).includes(c)), null, 'Empty.')}<button class="sm" data-dc="${i}" style="text-decoration:underline;min-height:44px">Remove this collection</button>`).join('') : none('Group ideas in your own way. Open Go deeper on any idea and choose Add to a collection.'),
     Notes: () => list(P.filter(p => it0(p.id).n), p => it0(p.id).n, 'Your notes on ideas gather here. There is a space for one under Go deeper.'),
     Books: () => { const l = count(met.flatMap(p => p.read.map(r => [r.join('|'), p]))); return l.length ? `<div class="list">${l.map(([k, ps]) => { const [a, t, y] = k.split('|'); return `<a class="row" style="--rc:${D[ps[0].d][1]};text-decoration:none" target="_blank" rel="noopener" href="${esc(olib(a, t))}"><b>${esc(t)}</b><span>${esc(a)}, ${esc(yr(+y))}. Met through ${esc(ps[0].t)}.</span></a>`; }).join('')}</div>` : none('Books recommended by the ideas you read will be listed here.'); },
@@ -435,7 +460,7 @@ function library() {
     Mastered: () => list(P.filter(p => (it0(p.id).b || 0) >= 1 && it0(p.id).r >= 2), p => `Recalled ${it0(p.id).r} times. Next check ${date(it0(p.id).u)}.`, 'An idea counts as mastered once you have answered its question again after a gap of at least a day. Scrolling past does not count.')
   }[lib]();
 }
-$('library').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.t) { lib = d.t; library(); } if (d.id) goTo(d.id); if (d.n) { walk = [d.n]; show('holes'); } if (d.dc) { const c = S.prefs.cols.splice(+d.dc, 1)[0]; touch('_prefs'); for (const k in S.items) if (S.items[k].c?.includes(c)) { S.items[k].c = S.items[k].c.filter(x => x !== c); touch(k); } library(); } };
+$('library').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.pod) return podAct(d.pod, d.pid); if (d.t) { lib = d.t; library(); } if (d.id) goTo(d.id); if (d.n) { walk = [d.n]; show('holes'); } if (d.dc) { const c = S.prefs.cols.splice(+d.dc, 1)[0]; touch('_prefs'); for (const k in S.items) if (S.items[k].c?.includes(c)) { S.items[k].c = S.items[k].c.filter(x => x !== c); touch(k); } library(); } };
 
 // ---------- Profile ----------
 let layout = null;
